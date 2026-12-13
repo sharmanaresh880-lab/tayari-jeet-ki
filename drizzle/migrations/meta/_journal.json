@@ -1,0 +1,48 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796926496521,
+      "tag": "0000_student_study_records",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796926533424,
+      "tag": "0001_validate_quiz_scores",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796926621126,
+      "tag": "0002_student_profiles",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796927038539,
+      "tag": "0003_manual_question_sets",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796927409178,
+      "tag": "0004_robotics_quiz_and_private_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796928573203,
+      "tag": "0005_four_robotics_mock_topics",
+      "breakpoints": true
+    }
+  ]
+}

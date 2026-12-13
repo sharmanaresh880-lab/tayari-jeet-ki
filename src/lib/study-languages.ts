@@ -1,0 +1,8 @@
+export const studyLanguages = ['English', 'Assamese', 'Bengali', 'Bodo', 'Dogri', 'Gujarati', 'Hindi', 'Kannada', 'Kashmiri', 'Konkani', 'Maithili', 'Malayalam', 'Manipuri', 'Marathi', 'Nepali', 'Odia', 'Punjabi', 'Sanskrit', 'Santali', 'Sindhi', 'Tamil', 'Telugu', 'Urdu'] as const;
+export type StudyLanguage = typeof studyLanguages[number];
+export const languageLabels: Record<StudyLanguage, string> = {
+  English:'English', Assamese:'Assamese · অসমীয়া', Bengali:'Bengali · বাংলা', Bodo:'Bodo · बड़ो', Dogri:'Dogri · डोगरी', Gujarati:'Gujarati · ગુજરાતી', Hindi:'Hindi · हिन्दी', Kannada:'Kannada · ಕನ್ನಡ', Kashmiri:'Kashmiri · کٲشُر', Konkani:'Konkani · कोंकणी', Maithili:'Maithili · मैथिली', Malayalam:'Malayalam · മലയാളം', Manipuri:'Manipuri · মণিপুরী', Marathi:'Marathi · मराठी', Nepali:'Nepali · नेपाली', Odia:'Odia · ଓଡ଼ିଆ', Punjabi:'Punjabi · ਪੰਜਾਬੀ', Sanskrit:'Sanskrit · संस्कृतम्', Santali:'Santali · ᱥᱟᱱᱛᱟᱲᱤ', Sindhi:'Sindhi · سنڌي', Tamil:'Tamil · தமிழ்', Telugu:'Telugu · తెలుగు', Urdu:'Urdu · اردو',
+};
+export function isStudyLanguage(value: string): value is StudyLanguage { return studyLanguages.some(language => language === value); }
+export function languageDirection(value: string): 'rtl' | 'ltr' { return ['Urdu','Kashmiri','Sindhi'].includes(value) ? 'rtl' : 'ltr'; }
+export const languageCodes: Record<StudyLanguage,string> = {English:'en',Assamese:'as',Bengali:'bn',Bodo:'brx',Dogri:'doi',Gujarati:'gu',Hindi:'hi',Kannada:'kn',Kashmiri:'ks',Konkani:'kok',Maithili:'mai',Malayalam:'ml',Manipuri:'mni',Marathi:'mr',Nepali:'ne',Odia:'or',Punjabi:'pa',Sanskrit:'sa',Santali:'sat',Sindhi:'sd',Tamil:'ta',Telugu:'te',Urdu:'ur'};
