@@ -3,6 +3,7 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import tsConfigPaths from "vite-tsconfig-paths";
+import netlify from "@netlify/vite-plugin-tanstack-start";
 
 export default defineConfig(({ mode }) => {
   // Make .env values (including server-only secrets such as SUPABASE_SERVICE_ROLE_KEY and
@@ -22,6 +23,8 @@ export default defineConfig(({ mode }) => {
       tsConfigPaths(),
       // src/server.ts wraps the TanStack Start server entry with a friendly error page.
       tanstackStart({ server: { entry: "server" } }),
+      // Builds the server functions as Netlify Functions when deploying.
+      netlify(),
       viteReact(),
       tailwindcss(),
     ],
