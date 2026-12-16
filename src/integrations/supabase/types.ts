@@ -190,6 +190,13 @@ export type Database = {
         }
         Relationships: []
       }
+      lab_hidden_manuals: {
+        Row: { lab_id: string; material_id: string; hidden_by: string | null; created_at: string }
+        ComputedFields: never
+        Insert: { lab_id: string; material_id: string; hidden_by?: string | null; created_at?: string }
+        Update: { [_ in never]: never }
+        Relationships: []
+      }
       lab_questions: {
         Row: {
           id: string; lab_id: string; topic: string; question: string; options: Json; answer: string; explanation: string

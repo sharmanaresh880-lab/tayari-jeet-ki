@@ -17,9 +17,10 @@ test('students and staff must sign in to their own lab', () => {
   assert.deepEqual(checkLab('staff', null, null), { kind: 'choose' });
 });
 
-test('the admin may open any lab', () => {
+test('the admin may open any lab, and gets an own lab like everyone else', () => {
   assert.deepEqual(checkLab('admin', LAB_A, LAB_B), { kind: 'ok', labId: LAB_B });
-  assert.deepEqual(checkLab('admin', null, LAB_B), { kind: 'ok', labId: LAB_B });
+  assert.deepEqual(checkLab('admin', LAB_A, null), { kind: 'ok', labId: LAB_A });
+  assert.deepEqual(checkLab('admin', null, LAB_B), { kind: 'assign', labId: LAB_B });
   assert.deepEqual(checkLab('admin', null, null), { kind: 'choose' });
 });
 

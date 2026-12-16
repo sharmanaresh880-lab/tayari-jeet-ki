@@ -18,9 +18,14 @@ export function accessFor(profile: { role: Role; status: AccountStatus } | null 
 export const studentNav = ['My Dashboard', 'Study Material', 'Practice Test'] as const;
 export const manualNav = ['Build Question Bank', 'Question Bank', 'Create Mock Test', 'Appear Mock Test'] as const;
 
-export function navFor(role: Role, options: { hasManuals?: boolean } = {}): string[] {
+/** Staff and the admin can change content only in their own allotted lab. */
+export function canManageLab(role: Role, ownLab: string | null | undefined, viewedLab: string) {
+  return (role === 'staff' || role === 'admin') && !!ownLab && ownLab === viewedLab;
+}
+
+export function navFor(role: Role, options: { hasManuals?: boolean; canManage?: boolean } = {}): string[] {
   const nav: string[] = [...studentNav, ...(options.hasManuals ? manualNav : [])];
-  if (role === 'staff' || role === 'admin') nav.push('Manage Lab Content');
+  if ((role === 'staff' || role === 'admin') && (options.canManage ?? true)) nav.push('Manage Lab Content');
   if (role === 'admin') nav.push('Admin Panel');
   return nav;
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accessFor, navFor, staffRequestInput } from './roles';
+import { accessFor, canManageLab, navFor, staffRequestInput } from './roles';
 
 test('only active accounts reach the portal; pending and rejected staff are held back', () => {
   assert.equal(accessFor({ role: 'student', status: 'active' }), 'portal');
@@ -17,6 +17,18 @@ test('only the admin sees the Admin Panel; staff and admin manage lab content', 
   assert.ok(navFor('staff').includes('Manage Lab Content'));
   assert.ok(navFor('admin').includes('Manage Lab Content'));
   assert.ok(!navFor('student').includes('Manage Lab Content'));
+});
+
+test('staff and the admin manage only their own allotted lab', () => {
+  const own = '11111111-1111-4111-8111-111111111111', other = '22222222-2222-4222-8222-222222222222';
+  assert.ok(canManageLab('staff', own, own));
+  assert.ok(canManageLab('admin', own, own));
+  assert.ok(!canManageLab('admin', own, other));
+  assert.ok(!canManageLab('staff', own, other));
+  assert.ok(!canManageLab('student', own, own));
+  assert.ok(!canManageLab('admin', null, own));
+  assert.ok(!navFor('admin', { canManage: false }).includes('Manage Lab Content'));
+  assert.ok(navFor('admin', { canManage: false }).includes('Admin Panel'));
 });
 
 test('the manual question builder appears only for labs with built-in manuals', () => {
