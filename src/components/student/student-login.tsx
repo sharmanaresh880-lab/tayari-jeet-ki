@@ -89,7 +89,14 @@ export function StudentLogin({ notice }: { notice?: string }) {
     </header>
     <main className="flex flex-1 items-center justify-center px-4 py-10">
     <section className="w-full max-w-[520px] rounded-2xl border border-border bg-card p-7 shadow-[0_4px_16px_rgba(15,23,42,0.06)] sm:p-9">
-      <div className="text-center"><h1 className="text-2xl font-bold tracking-tight">{t('Welcome to Tayari Jeet Ki')}</h1><p className="mt-1.5 text-sm text-muted-foreground">{t('Your robotics study and practice portal')}</p></div>
+      <div className="text-center">
+        <h1 className="text-2xl font-bold tracking-tight">Tayari Jeet Ki <span className="font-semibold text-muted-foreground">· TATA IIS</span></h1>
+        <p className="mt-2 text-lg font-semibold text-primary">Aaj ki tayari, kal ki jeet.</p>
+        <p className="text-sm text-muted-foreground">Today's preparation is tomorrow's victory.</p>
+      </div>
+      <ul className="mt-4 space-y-1.5 rounded-lg bg-accent/60 px-4 py-3 text-sm">
+        {["Learn from your own lab's material, made by your own trainers", "Practise until you're confident, with a new test every time", 'Every test brings you one step closer to your dream job'].map(line => <li key={line} className="flex items-start gap-2"><CheckCircle2 size={16} className="mt-0.5 shrink-0 text-primary" />{line}</li>)}
+      </ul>
       <div role="tablist" aria-label="Account type" className="mt-6 grid grid-cols-2 border-b border-border">
         {(['student', 'staff'] as const).map(value => <button key={value} type="button" role="tab" aria-selected={tab === value}
           onClick={() => switchTo(value)}
@@ -126,6 +133,6 @@ export function StudentLogin({ notice }: { notice?: string }) {
       </div>
     </section>
     </main>
-    <footer className="border-t border-border bg-card px-4 py-4 text-center text-[13px] text-muted-foreground">Sign in to your own lab · Students confirm their email before signing in · Staff accounts are approved by the admin</footer>
+    <footer className="border-t border-border bg-card px-4 py-4 text-center text-[13px] text-muted-foreground"><p className="mb-1 text-sm italic text-foreground">Skilling India's youth, together with TATA IIS.</p>Sign in to your own lab · Students confirm their email · Staff accounts are approved by the admin</footer>
   </div>;
 }
