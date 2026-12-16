@@ -30,13 +30,13 @@ export const Route = createFileRoute("/")({
     search.confirmed === true || search.confirmed === "true" ? { confirmed: true } : {},
   head: () => ({
     meta: [
-      { title: "Tayari Jeet Ki — Student Knowledge-Check Portal" },
+      { title: "Tayari Jeet Ki · TATA IIS — Aaj ki tayari, kal ki jeet" },
       {
         name: "description",
         content:
           "Private student progress, robotics manuals and practice for industrial robots, cobots and autonomous robots.",
       },
-      { property: "og:title", content: "Tayari Jeet Ki — Study Materials & Practice" },
+      { property: "og:title", content: "Tayari Jeet Ki · TATA IIS" },
       { property: "og:description", content: "Study industrial robotics, cobots and autonomous robots with uploaded manuals, private notes and saved quiz scores." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
