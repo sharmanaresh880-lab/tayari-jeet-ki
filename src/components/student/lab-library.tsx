@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BookOpen, Download, ExternalLink, FileText, Link2, Search, StickyNote, Library } from 'lucide-react';
+import { BookOpen, Download, ExternalLink, FileText, Link2, Search, StickyNote, Library, Settings2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { supabase } from '@/integrations/supabase/client';
@@ -9,7 +9,7 @@ import { useLabContent, type ContentRow } from './lab-content-manager';
 import { usePortalLanguage } from './portal-language';
 
 /** Students: everything their lab's staff added, plus the built-in manuals that belong to the lab. */
-export function LabLibrary({ labId, labName, manuals, onReadManual }: { labId: string; labName: string; manuals: StudyMaterial[]; onReadManual: (m: StudyMaterial) => void }) {
+export function LabLibrary({ labId, labName, manuals, onReadManual, onManage }: { labId: string; labName: string; manuals: StudyMaterial[]; onReadManual: (m: StudyMaterial) => void; onManage?: () => void }) {
   const { t } = usePortalLanguage();
   const content = useLabContent(labId);
   const [search, setSearch] = useState('');
@@ -24,9 +24,12 @@ export function LabLibrary({ labId, labName, manuals, onReadManual }: { labId: s
   for (const item of shown) groups.set(item.topic || 'Other material', [...(groups.get(item.topic || 'Other material') ?? []), item]);
 
   return <section className="study-library space-y-5 text-foreground">
-    <div className="rounded-xl border border-border bg-card px-5 py-4">
-      <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight"><Library className="text-primary" />{t('Study Material')}</h1>
-      <p className="mt-1 text-muted-foreground">Notes, files and links from your staff for <strong className="text-foreground">{labName}</strong>.</p>
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-5 py-4">
+      <div>
+        <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight"><Library className="text-primary" />{t('Study Material')}</h1>
+        <p className="mt-1 text-muted-foreground">Notes, files and links from your staff for <strong className="text-foreground">{labName}</strong>.</p>
+      </div>
+      {onManage && <Button onClick={onManage}><Settings2 />Add or delete material</Button>}
     </div>
 
     <div className="flex flex-wrap items-center gap-2">

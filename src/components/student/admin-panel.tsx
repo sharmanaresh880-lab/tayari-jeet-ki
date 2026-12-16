@@ -17,7 +17,7 @@ type SetSummary = Pick<Database['public']['Tables']['manual_question_sets']['Row
 const ROW_LIMIT = 5000;
 const date = (value: string) => new Date(value).toLocaleDateString();
 
-export function AdminPanel({ adminId, books }: { adminId: string; books: StudyMaterial[] }) {
+export function AdminPanel({ adminId, adminLab, books, onOwnLabChanged }: { adminId: string; adminLab: string | null; books: StudyMaterial[]; onOwnLabChanged: () => Promise<void> }) {
   const client = useQueryClient();
   const key = ['student-records', adminId, 'admin-panel'];
   const data = useQuery({ queryKey: key, queryFn: async ({ signal }) => {
@@ -54,6 +54,16 @@ export function AdminPanel({ adminId, books }: { adminId: string; books: StudyMa
       };
     });
   }, [data.data]);
+
+  async function setOwnLab(labId: string) {
+    if (!labId || labId === adminLab) return;
+    setBusyId(adminId); setMessage('');
+    const { error } = await supabase.rpc('set_my_lab', { new_lab: labId });
+    setBusyId(null);
+    if (error) { setMessage(`Could not change your lab: ${error.message}`); return; }
+    setMessage(`You now manage ${labName(labId)}.`);
+    await onOwnLabChanged();
+  }
 
   async function setLab(target: Profile, labId: string) {
     if (!labId || labId === target.lab_id) return;
@@ -97,6 +107,15 @@ export function AdminPanel({ adminId, books }: { adminId: string; books: StudyMa
       <Button variant="outline" onClick={() => void data.refetch()} disabled={data.isFetching}><RefreshCw />{data.isFetching ? 'Refreshing…' : 'Refresh'}</Button>
     </div>
     <p role="status" className="text-sm text-muted-foreground">{message}</p>
+
+    <div className="flex flex-wrap items-center gap-3 rounded-lg border border-primary/30 bg-primary/5 p-4">
+      <FlaskConical size={18} className="text-primary" />
+      <div className="min-w-0 flex-1"><p className="font-semibold">Your own lab</p><p className="text-sm text-muted-foreground">Like staff, you can add or delete study material only in this lab. You can look at every other lab, but not change it.</p></div>
+      <select aria-label="Your own lab" value={adminLab ?? ''} disabled={busyId === adminId || !labs.data} onChange={e => void setOwnLab(e.target.value)} className="h-10 max-w-64 rounded-md border border-input bg-card px-2 text-sm">
+        {!adminLab && <option value="">Choose your lab</option>}
+        {labs.data?.grouped.map(s => <optgroup key={s.id} label={s.name}>{s.labs.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}</optgroup>)}
+      </select>
+    </div>
 
     <dl className="grid grid-cols-2 gap-4 border-y border-border py-5 md:grid-cols-4">
       {([[<Users key="s" size={16} />, 'Students', people.filter(p => p.profile.role === 'student').length],
