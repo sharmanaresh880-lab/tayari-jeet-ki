@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState, type ReactNode } from "react";
-import { BookOpen, Eye, FlaskConical } from "lucide-react";
+import { BookOpen, Eye, FlaskConical, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { User as StudentUser } from '@supabase/supabase-js';
 import { useStudentSession } from '@/components/student/student-session';
@@ -16,7 +16,8 @@ import type { StudyMaterial as Book } from "@/lib/study-materials";
 import { AdminPanel } from '@/components/student/admin-panel';
 import { AccountGate } from '@/components/student/account-gate';
 import { MockTestCenter } from '@/components/student/mock-test-center';
-import { accessFor, navFor, roleLabels, type Role } from '@/lib/roles';
+import { accessFor, canManageLab, navFor, roleLabels, type Role } from '@/lib/roles';
+import { useHiddenManuals } from '@/components/student/lab-bookshelf';
 import { LabGate } from '@/components/student/lab-gate';
 import { useLabs } from '@/components/student/lab-picker';
 import { LabLibrary } from '@/components/student/lab-library';
@@ -90,7 +91,11 @@ function PortalBody({ user, role, startLab }: { user: StudentUser; role: Role; s
   const labId = role === 'admin' ? viewLab : (records.data?.profile?.lab_id ?? startLab);
   const lab = labs.data?.labs.find(l => l.id === labId);
   const labName = lab?.name ?? '';
-  const manuals = useMemo(() => manualsForLab(roboticsMaterials, labName), [labName]);
+  const ownLab = records.data?.profile?.lab_id ?? null;
+  const canManage = canManageLab(role, ownLab, labId);
+  const allManuals = useMemo(() => manualsForLab(roboticsMaterials, labName), [labName]);
+  const hiddenManuals = useHiddenManuals(labId);
+  const manuals = useMemo(() => allManuals.filter(m => !(hiddenManuals.data ?? []).includes(m.id)), [allManuals, hiddenManuals.data]);
   const [selectedBook, setSelectedBook] = useState<Book | undefined>();
   const [sourcePage, setSourcePage] = useState<number | undefined>();
   const [openTestId, setOpenTestId] = useState<string | null>(null);
@@ -106,7 +111,8 @@ function PortalBody({ user, role, startLab }: { user: StudentUser; role: Role; s
   const selectedRecord = materials.find(m => m.material_id === book?.id);
   const readBook = (next: Book, page?: number) => { setSourcePage(page); setSelectedBook(next); setActive('View Books'); };
 
-  const nav = navFor(role, { hasManuals: manuals.length > 0 });
+  const nav = navFor(role, { hasManuals: manuals.length > 0, canManage });
+  const ownLabName = labs.data?.labs.find(l => l.id === ownLab)?.name ?? '';
   const displayName = profile?.display_name || user.email || 'Student';
   const go = (item: string) => { setActive(item); setOpenTestId(null); };
   const current = active === 'View Books' ? 'Study Material' : active;
@@ -152,12 +158,14 @@ function PortalBody({ user, role, startLab }: { user: StudentUser; role: Role; s
         <main className="min-w-0 space-y-5">
           {signoutError && <p role="alert">{signoutError}</p>}
           {!lab && labs.isSuccess && <p role="alert">Your lab could not be found. It may have been renamed or removed. Contact the admin.</p>}
+          {role === 'admin' && lab && !canManage && <p className="flex items-start gap-2 rounded-md border border-amber-400 bg-amber-50 p-3 text-sm text-amber-900"><Lock size={16} className="mt-0.5 shrink-0" /><span><strong>View only.</strong> You are looking at {labName}. Only {labName} staff can add or delete its material. You manage {ownLabName ? <strong>{ownLabName}</strong> : 'your own lab'}{ownLabName ? '' : ' (choose it in the Admin Panel)'}.</span></p>}
 
-          {lab && active === "Study Material" && <LabLibrary key={labId} labId={labId} labName={labName} manuals={manuals} onReadManual={m => readBook(m)} />}
+          {lab && active === "Study Material" && <LabLibrary key={labId} labId={labId} labName={labName} manuals={manuals} onReadManual={m => readBook(m)} {...(canManage ? { onManage: () => go('Manage Lab Content') } : {})} />}
 
           {lab && active === "Practice Test" && <PracticeGenerator key={labId} userId={user.id} labId={labId} labName={labName} refresh={records.refresh} />}
 
-          {lab && active === "Manage Lab Content" && (role === 'staff' || role === 'admin') && <LabContentManager labId={labId} labName={fullLab || labName} />}
+          {lab && active === "Manage Lab Content" && canManage && <LabContentManager key={labId} labId={labId} labName={fullLab || labName} manuals={allManuals} />}
+          {lab && active === "Manage Lab Content" && !canManage && <p className="rounded-lg border border-dashed border-border p-6 text-center text-muted-foreground">You can add or delete material only in your own lab.</p>}
 
           {active === "View Books" && book && (
             <section className="grid xl:grid-cols-[260px_minmax(0,1fr)] gap-5">
@@ -214,12 +222,12 @@ function PortalBody({ user, role, startLab }: { user: StudentUser; role: Role; s
 
           {active === "Appear Mock Test" && <MockTestCenter userId={user.id} attempts={attempts} manuals={manuals} openSetId={openTestId} onOpenSet={setOpenTestId} refresh={records.refresh} onCreate={() => setActive('Create Mock Test')} onRead={readBook} />}
 
-          {active === "Admin Panel" && role === 'admin' && <AdminPanel adminId={user.id} books={roboticsMaterials} />}
+          {active === "Admin Panel" && role === 'admin' && <AdminPanel adminId={user.id} adminLab={ownLab} books={roboticsMaterials} onOwnLabChanged={records.refresh} />}
 
           {active === "My Dashboard" && <>
             <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card px-6 py-5">
               <div><h1 className="text-2xl font-bold tracking-tight">{t('Welcome back')}, {displayName}</h1><p className="mt-1 text-muted-foreground">{labName ? <>{labName} · </> : null}{t('Read your study material, then test yourself with a practice test.')}</p></div>
-              <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => go('Study Material')}>{t('Study Material')}</Button><Button onClick={() => go('Practice Test')}>{t('Practice Test')}</Button>{(role === 'staff' || role === 'admin') && <Button variant="outline" onClick={() => go('Manage Lab Content')}>{t('Manage Lab Content')}</Button>}</div>
+              <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => go('Study Material')}>{t('Study Material')}</Button><Button onClick={() => go('Practice Test')}>{t('Practice Test')}</Button>{canManage && <Button variant="outline" onClick={() => go('Manage Lab Content')}>{t('Manage Lab Content')}</Button>}</div>
             </section>
             <StudentDashboard materials={materials} attempts={attempts} books={manuals} onRead={readBook} />
             <StudentProfile userId={user.id} role={role} initialName={profile?.display_name ?? ''} initialId={profile?.student_id ?? ''} refresh={records.refresh} />
