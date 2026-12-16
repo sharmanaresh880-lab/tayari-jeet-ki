@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { ChevronLeft, ChevronRight, Send, Timer, RotateCcw, ArrowLeft, CheckCircle2, XCircle, BookOpen, Bookmark, Eraser } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -11,7 +11,8 @@ import type { PracticeQuestion } from '@/lib/manual-questions';
 import { isStudyLanguage, languageCodes, languageDirection } from '@/lib/study-languages';
 
 export type ExamSet = { id: string; name?: string | null; material_title: string; material_id: string; format: string; language: string; start_page: number; end_page: number; questions: PracticeQuestion[] };
-type Result = { score: number; total: number; results: GradedQuestion[] };
+export type ExamResult = { score: number; total: number; results: GradedQuestion[] };
+type Result = ExamResult;
 
 /** The five question states of the NTA (NEET / JEE) computer-based test. */
 export type QuestionStatus = 'not-visited' | 'not-answered' | 'answered' | 'marked' | 'answered-marked';
@@ -54,11 +55,22 @@ function Tile({ status, number, current, onClick }: { status: QuestionStatus; nu
     : <span aria-hidden className={className}>{number}{tick}</span>;
 }
 
-export function ExamRunner({ set, onExit, onFinished, onSource }: { set: ExamSet; onExit: () => void; onFinished: () => Promise<void>; onSource: (page: number) => void }) {
+/**
+ * The exam screen. By default it marks a saved mock test on the server; practice tests from the lab
+ * question bank pass their own grade function (marked in the browser, so it also works offline),
+ * their own time limit (0 = no limit) and extra buttons for the result screen.
+ */
+export function ExamRunner({ set, onExit, onFinished, onSource, grade, subtitle, durationSeconds, resultActions, savedNote }: {
+  set: ExamSet; onExit: () => void; onFinished: () => Promise<void>; onSource?: (page: number) => void;
+  grade?: (attemptId: string, answers: string[]) => Promise<Result>; subtitle?: string; durationSeconds?: number;
+  resultActions?: (result: Result) => ReactNode; savedNote?: string;
+}) {
   const { t } = usePortalLanguage();
   const submit = useServerFn(submitPracticeTest);
   const total = set.questions.length;
-  const duration = examSeconds(total);
+  const duration = durationSeconds ?? examSeconds(total);
+  const timed = duration > 0;
+  const info = subtitle ?? `${set.format} · ${set.language} · pages ${set.start_page}–${set.end_page} · ${total} questions`;
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<string[]>(() => Array(total).fill(''));
   const [visited, setVisited] = useState<boolean[]>(() => Array.from({ length: total }, (_, i) => i === 0));
@@ -74,9 +86,9 @@ export function ExamRunner({ set, onExit, onFinished, onSource }: { set: ExamSet
 
   useEffect(() => {
     if (result) return;
-    const timer = window.setInterval(() => setElapsed(Math.min(duration, Math.floor((Date.now() - startedAt) / 1000))), 1000);
+    const timer = window.setInterval(() => { const seconds = Math.floor((Date.now() - startedAt) / 1000); setElapsed(timed ? Math.min(duration, seconds) : seconds); }, 1000);
     return () => window.clearInterval(timer);
-  }, [startedAt, result, duration]);
+  }, [startedAt, result, duration, timed]);
 
   const remaining = duration - elapsed;
   const statuses = answers.map((a, i) => questionStatus(visited[i] ?? false, a, marked[i] ?? false));
@@ -85,7 +97,7 @@ export function ExamRunner({ set, onExit, onFinished, onSource }: { set: ExamSet
   const q = set.questions[index]!;
   const lang = isStudyLanguage(set.language) ? languageCodes[set.language] : 'en';
   const dir = isStudyLanguage(set.language) ? languageDirection(set.language) : 'ltr';
-  const typed = set.format !== 'MCQ';
+  const typed = q.options.length === 0;
   const last = index === total - 1;
 
   function go(next: number) {
@@ -102,7 +114,7 @@ export function ExamRunner({ set, onExit, onFinished, onSource }: { set: ExamSet
     if (busy) return;
     setBusy(true); setMessage('');
     try {
-      const graded = await submit({ data: { attemptId, setId: set.id, answers } });
+      const graded = grade ? await grade(attemptId, answers) : await submit({ data: { attemptId, setId: set.id, answers } });
       setResult(graded);
       window.scrollTo({ top: 0 });
       await onFinished();
@@ -112,7 +124,7 @@ export function ExamRunner({ set, onExit, onFinished, onSource }: { set: ExamSet
   }
 
   useEffect(() => {
-    if (remaining <= 0 && !result && !autoSubmitted.current) { autoSubmitted.current = true; setMessage('Time is up. Your test was submitted automatically.'); void finish(); }
+    if (timed && remaining <= 0 && !result && !autoSubmitted.current) { autoSubmitted.current = true; setMessage('Time is up. Your test was submitted automatically.'); void finish(); }
   });
 
   function retake() {
@@ -126,7 +138,7 @@ export function ExamRunner({ set, onExit, onFinished, onSource }: { set: ExamSet
     const given = result.results.filter(r => r.given.trim() !== '').length;
     return <section className="study-library space-y-6 text-foreground">
       <div className="rounded-lg border border-border bg-card p-6 text-center">
-        <p className="text-sm text-muted-foreground">{setTitle(set)} · pages {set.start_page}–{set.end_page}</p>
+        <p className="text-sm text-muted-foreground">{setTitle(set)} · {info}</p>
         <p className="mt-3 text-4xl font-bold text-primary">{result.score} / {result.total}</p>
         <p className="mt-1 text-lg">{percent}% · time taken {clock(elapsed)}</p>
         <div className="mx-auto mt-4 grid max-w-md grid-cols-3 gap-2 text-sm">
@@ -134,10 +146,11 @@ export function ExamRunner({ set, onExit, onFinished, onSource }: { set: ExamSet
           <p className="rounded-md border border-destructive/60 p-2"><span className="block text-xl font-bold text-destructive">{given - result.score}</span>Wrong</p>
           <p className="rounded-md border border-border p-2"><span className="block text-xl font-bold">{result.total - given}</span>Not answered</p>
         </div>
-        <p className="mt-3 text-sm text-muted-foreground">Your score is saved and shown in My Dashboard.</p>
+        <p className="mt-3 text-sm text-muted-foreground">{savedNote ?? 'Your score is saved and shown in My Dashboard.'}</p>
         {message && <p className="mt-1 text-sm text-amber-700">{message}</p>}
         <div className="mt-4 flex flex-wrap justify-center gap-2">
-          <Button onClick={retake}><RotateCcw />Retake test</Button>
+          {resultActions?.(result)}
+          <Button onClick={retake} variant={resultActions ? 'outline' : 'default'}><RotateCcw />Retake test</Button>
           <Button variant="outline" onClick={onExit}><ArrowLeft />Back to tests</Button>
         </div>
       </div>
@@ -147,21 +160,21 @@ export function ExamRunner({ set, onExit, onFinished, onSource }: { set: ExamSet
           <p className="flex items-start gap-2 font-semibold">{r.correct ? <CheckCircle2 className="shrink-0 text-emerald-700" size={20} /> : <XCircle className="shrink-0 text-destructive" size={20} />}<span>{i + 1}. {parts.body}</span></p>
           <p className="mt-3 text-sm">Your answer: <span className={r.correct ? 'font-medium text-emerald-700' : 'font-medium text-destructive'}>{r.given.trim() || '(not answered)'}</span></p>
           {!r.correct && <p className="mt-1 text-sm">Correct answer: <span className="font-medium text-emerald-700">{r.correctAnswer}</span></p>}
-          <blockquote dir="ltr" lang="en" className="mt-3 border-l-2 border-border pl-3 text-sm text-muted-foreground">{question.explanation}</blockquote>
-          <Button className="mt-2" size="sm" variant="ghost" onClick={() => onSource(question.sourcePage)}><BookOpen />{t('Source page / slide')} {question.sourcePage}</Button>
+          {question.explanation.trim() && <blockquote dir="ltr" lang="en" className="mt-3 border-l-2 border-border pl-3 text-sm text-muted-foreground">{question.explanation}</blockquote>}
+          {onSource && question.sourcePage > 0 && <Button className="mt-2" size="sm" variant="ghost" onClick={() => onSource(question.sourcePage)}><BookOpen />{t('Source page / slide')} {question.sourcePage}</Button>}
         </article>); })}
     </section>;
   }
 
   const parts = splitQuestion(q.question);
-  const lowTime = remaining <= 60;
+  const lowTime = timed && remaining <= 60;
   return <section className="study-library space-y-4 text-foreground">
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3">
       <div className="min-w-0">
         <h2 className="text-lg font-bold">{setTitle(set)}</h2>
-        <p className="text-sm text-muted-foreground">{set.format} · {set.language} · pages {set.start_page}–{set.end_page} · {total} questions</p>
+        <p className="text-sm text-muted-foreground">{info}</p>
       </div>
-      <p className={`flex items-center gap-2 rounded-md border px-3 py-2 font-mono ${lowTime ? 'border-destructive text-destructive' : 'border-border'}`} aria-label="Time left" role="timer"><Timer size={16} />Time left {clock(remaining)}</p>
+      <p className={`flex items-center gap-2 rounded-md border px-3 py-2 font-mono ${lowTime ? 'border-destructive text-destructive' : 'border-border'}`} aria-label="Time left" role="timer"><Timer size={16} />{timed ? <>Time left {clock(remaining)}</> : <>Time {clock(elapsed)}</>}</p>
     </div>
 
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">

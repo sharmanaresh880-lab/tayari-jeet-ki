@@ -21,3 +21,8 @@
 - Keep password recovery on a public dedicated route, allow password updates only after a recovery session, and preserve email confirmation and managed provider sign-in.
 
 - Keep credit-free exercise generation in a pure browser-safe module with localized prompts and original-language source text; deterministic generation remains independently testable.
+
+- Every student and staff account belongs to one lab (profiles.lab_id, School → Lab). Scope lab content, lab questions and files by lab in row-level security (my_lab_id / manages_lab); the browser-side lab check at sign-in is for clarity, never the only guard.
+- Staff add, edit, hide and delete content only in their own lab; only the admin changes an account's lab, manages schools/labs and can switch to any lab.
+- Build practice tests from lab_questions in the pure browser-safe lab-practice module so they work offline; re-mark on the server from database questions before saving any score.
+- The AI question assistant was removed; do not add paid or AI calls back without the user asking.

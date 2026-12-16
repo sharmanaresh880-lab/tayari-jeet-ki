@@ -103,6 +103,7 @@ export type Database = {
           display_name: string
           email: string
           id: string
+          lab_id: string | null
           role: "student" | "staff" | "admin"
           status: "active" | "pending" | "rejected"
           student_id: string
@@ -114,6 +115,7 @@ export type Database = {
           display_name?: string
           email?: string
           id: string
+          lab_id?: string | null
           role?: "student" | "staff" | "admin"
           status?: "active" | "pending" | "rejected"
           student_id?: string
@@ -157,6 +159,53 @@ export type Database = {
         }
         Relationships: []
       }
+      schools: {
+        Row: { id: string; name: string; sort_order: number; created_at: string }
+        ComputedFields: never
+        Insert: { id?: string; name: string; sort_order?: number; created_at?: string }
+        Update: { name?: string; sort_order?: number }
+        Relationships: []
+      }
+      labs: {
+        Row: { id: string; school_id: string; name: string; sort_order: number; created_at: string }
+        ComputedFields: never
+        Insert: { id?: string; school_id: string; name: string; sort_order?: number; created_at?: string }
+        Update: { school_id?: string; name?: string; sort_order?: number }
+        Relationships: []
+      }
+      lab_content: {
+        Row: {
+          id: string; lab_id: string; kind: "file" | "note" | "link"; title: string; topic: string; description: string
+          body: string; url: string; file_path: string; file_name: string; file_type: string; file_size: number
+          hidden: boolean; created_by: string | null; created_at: string; updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string; lab_id: string; kind: "file" | "note" | "link"; title: string; topic?: string; description?: string
+          body?: string; url?: string; file_path?: string; file_name?: string; file_type?: string; file_size?: number
+          hidden?: boolean; created_by?: string | null; created_at?: string; updated_at?: string
+        }
+        Update: {
+          title?: string; topic?: string; description?: string; body?: string; url?: string; hidden?: boolean; updated_at?: string
+        }
+        Relationships: []
+      }
+      lab_questions: {
+        Row: {
+          id: string; lab_id: string; topic: string; question: string; options: Json; answer: string; explanation: string
+          difficulty: "Easy" | "Medium" | "Hard"; hidden: boolean; created_by: string | null; created_at: string; updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string; lab_id: string; topic?: string; question: string; options?: Json; answer: string; explanation?: string
+          difficulty?: "Easy" | "Medium" | "Hard"; hidden?: boolean; created_by?: string | null; created_at?: string; updated_at?: string
+        }
+        Update: {
+          topic?: string; question?: string; options?: Json; answer?: string; explanation?: string
+          difficulty?: "Easy" | "Medium" | "Hard"; hidden?: boolean; updated_at?: string
+        }
+        Relationships: []
+      }
       student_materials: {
         Row: {
           completed: boolean
@@ -191,6 +240,10 @@ export type Database = {
     }
     Functions: {
       admin_set_member_status: { Args: { target: string; new_status: string }; Returns: undefined }
+      admin_set_member_lab: { Args: { target: string; new_lab: string }; Returns: undefined }
+      set_my_lab: { Args: { new_lab: string }; Returns: undefined }
+      my_lab_id: { Args: never; Returns: string | null }
+      manages_lab: { Args: { target_lab: string }; Returns: boolean }
       is_active_member: { Args: never; Returns: boolean }
       is_admin: { Args: never; Returns: boolean }
       four_robotics_quiz_score: { Args: { answers: Json }; Returns: number }

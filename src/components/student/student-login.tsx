@@ -6,6 +6,8 @@ import { supabase } from '@/integrations/supabase/client';
 import { requestStaffAccount } from '@/lib/staff-access.functions';
 import { staffRequestInput } from '@/lib/roles';
 import { PortalLanguagePicker, usePortalLanguage } from './portal-language';
+import { LabPicker } from './lab-picker';
+import { rememberChosenLab } from '@/lib/labs';
 
 type Tab = 'student' | 'staff';
 type Mode = 'sign-in' | 'sign-up' | 'recover';
@@ -20,6 +22,8 @@ export function StudentLogin({ notice }: { notice?: string }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [schoolId, setSchoolId] = useState('');
+  const [labId, setLabId] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const requestStaff = useServerFn(requestStaffAccount);
@@ -29,8 +33,10 @@ export function StudentLogin({ notice }: { notice?: string }) {
   }
 
   async function submit() {
+    if (mode !== 'recover' && !labId) { setMessage('Choose your school and lab first.'); return; }
     setBusy(true); setMessage('');
     try {
+      if (mode !== 'recover') rememberChosenLab(labId);
       if (mode === 'recover') {
         const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/reset-password` });
         setMessage(error ? 'Unable to send a reset link right now. Please try again later.' : 'If this email has an account, a password-reset link is on its way.');
@@ -39,14 +45,14 @@ export function StudentLogin({ notice }: { notice?: string }) {
       if (mode === 'sign-up' && tab === 'student') {
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(), password,
-          options: { emailRedirectTo: `${window.location.origin}/email-confirmed`, data: { display_name: name.trim() } },
+          options: { emailRedirectTo: `${window.location.origin}/email-confirmed`, data: { display_name: name.trim(), lab_id: labId } },
         });
         if (error) setMessage('Account creation failed. Use a strong password and check your email, or sign in if already registered.');
         else if (!data.session) { setMode('sign-in'); setPassword(''); setMessage('Check your email and click the confirmation link. It brings you back here to sign in.'); }
         return;
       }
       if (mode === 'sign-up' && tab === 'staff') {
-        const parsed = staffRequestInput.safeParse({ displayName: name, email, password });
+        const parsed = staffRequestInput.safeParse({ displayName: name, email, password, labId });
         if (!parsed.success) { setMessage(parsed.error.issues[0]?.message ?? 'Check the form.'); return; }
         await requestStaff({ data: parsed.data });
         setMode('sign-in'); setPassword('');
@@ -63,6 +69,8 @@ export function StudentLogin({ notice }: { notice?: string }) {
   }
 
   async function google() {
+    if (!labId) { setMessage('Choose your school and lab first.'); return; }
+    rememberChosenLab(labId);
     setBusy(true); setMessage('');
     try {
       const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } });
@@ -80,7 +88,7 @@ export function StudentLogin({ notice }: { notice?: string }) {
       <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-2.5"><span aria-hidden className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground">TJ</span><span className="text-lg font-bold tracking-tight">Tayari Jeet Ki</span></div><PortalLanguagePicker /></div>
     </header>
     <main className="flex flex-1 items-center justify-center px-4 py-10">
-    <section className="w-full max-w-[440px] rounded-2xl border border-border bg-card p-7 shadow-[0_4px_16px_rgba(15,23,42,0.06)] sm:p-9">
+    <section className="w-full max-w-[520px] rounded-2xl border border-border bg-card p-7 shadow-[0_4px_16px_rgba(15,23,42,0.06)] sm:p-9">
       <div className="text-center"><h1 className="text-2xl font-bold tracking-tight">{t('Welcome to Tayari Jeet Ki')}</h1><p className="mt-1.5 text-sm text-muted-foreground">{t('Your robotics study and practice portal')}</p></div>
       <div role="tablist" aria-label="Account type" className="mt-6 grid grid-cols-2 border-b border-border">
         {(['student', 'staff'] as const).map(value => <button key={value} type="button" role="tab" aria-selected={tab === value}
@@ -94,6 +102,11 @@ export function StudentLogin({ notice }: { notice?: string }) {
       {tab === 'student' && mode === 'sign-up' && <p className="mb-4 text-sm text-muted-foreground">Free student access. You'll get an email to confirm your address before your first sign-in.</p>}
       {tab === 'staff' && mode === 'sign-up' && <p className="mb-4 text-sm text-muted-foreground">Staff accounts are approved by the portal admin. No confirmation email is sent.</p>}
       <form className="space-y-4" onSubmit={e => { e.preventDefault(); void submit(); }}>
+        {mode !== 'recover' && <div className="rounded-lg border border-primary/30 bg-primary/5 p-3">
+          <p className="mb-2 text-sm font-semibold">{tab === 'student' ? 'Your school and lab' : 'Lab you work in'}</p>
+          <LabPicker schoolId={schoolId} labId={labId} disabled={busy} onChange={(s, l) => { setSchoolId(s); setLabId(l); }} />
+          <p className="mt-2 text-xs text-muted-foreground">{mode === 'sign-up' ? "You will see only this lab's content. Only the admin can change it later." : 'Choose the lab your account belongs to.'}</p>
+        </div>}
         {mode === 'sign-up' && <label className="block text-sm font-medium"><span className="flex items-center gap-2"><User size={14} /> Full name</span><input required={tab === 'staff'} maxLength={100} autoComplete="name" value={name} onChange={e => setName(e.target.value)} className={inputClass} /></label>}
         <label className="block text-sm font-medium"><span className="flex items-center gap-2"><Mail size={14} /> {t('Email')}</span><input required type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} className={inputClass} /></label>
         {mode !== 'recover' && <div><label className="block text-sm font-medium">{t('Password')}<div className="relative mt-1.5">
@@ -113,6 +126,6 @@ export function StudentLogin({ notice }: { notice?: string }) {
       </div>
     </section>
     </main>
-    <footer className="border-t border-border bg-card px-4 py-4 text-center text-[13px] text-muted-foreground">Students confirm their email before signing in · Staff accounts are approved by the admin</footer>
+    <footer className="border-t border-border bg-card px-4 py-4 text-center text-[13px] text-muted-foreground">Sign in to your own lab · Students confirm their email before signing in · Staff accounts are approved by the admin</footer>
   </div>;
 }

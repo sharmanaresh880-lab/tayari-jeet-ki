@@ -53,3 +53,13 @@
 - [x] Remove Lovable platform sign-in and clarify free student access.
 - [x] Replace paid AI test creation and translation with source-based exercises and bundled labels.
 - [x] Verify 100-question creation, saved question bank, downloads and language changes without AI calls.
+
+# Lab-wise portal (School → Lab)
+
+- [x] Schools and labs (7 schools, 13 labs) with lab-wise sign-up and sign-in for students and staff.
+- [x] Staff "Manage Lab Content": upload files, write notes, add links, add/import questions; edit, hide and delete with confirmation; own lab only.
+- [x] Students see only their own lab's material and questions.
+- [x] Offline practice-test generator (topics, difficulty, type, count, time limit, retry wrong, print paper); scores re-marked on the server.
+- [x] Removed the AI assistant.
+- [x] Admin: change a person's lab, filter by lab, manage schools and labs.
+- [x] Ran supabase/migrations/0008_schools_labs_content.sql on the live database (13 labs listed).

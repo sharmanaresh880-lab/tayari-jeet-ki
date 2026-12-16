@@ -33,3 +33,6 @@ dist-ssr
 .env.*
 !.env.example
 test-results/
+
+# Netlify build output
+.netlify

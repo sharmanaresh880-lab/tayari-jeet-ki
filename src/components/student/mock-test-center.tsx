@@ -58,7 +58,7 @@ export function MockTestCenter({ userId, attempts, manuals, openSetId, onOpenSet
       <article key={s.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4">
         <div className="min-w-0">
           <p className="break-words font-semibold">{t(setTitle(s))}</p>{s.name && <p className="text-xs text-muted-foreground">From {t(s.material_title)}</p>}
-          <p className="text-sm text-muted-foreground">{s.questions.length} {s.format} questions · {s.language} · pages {s.start_page}–{s.end_page} · created {new Date(s.created_at).toLocaleDateString()}{s.generator === 'ai' ? ' · AI assistant' : ''}</p>
+          <p className="text-sm text-muted-foreground">{s.questions.length} {s.format} questions · {s.language} · pages {s.start_page}–{s.end_page} · created {new Date(s.created_at).toLocaleDateString()}</p>
           {stats && <p className="mt-1 flex items-center gap-1 text-sm text-primary"><Trophy size={14} />Best {stats.best}% · taken {stats.count} time{stats.count === 1 ? '' : 's'}</p>}
         </div>
         <Button onClick={() => onOpenSet(s.id)}><Play />{stats ? 'Take again' : 'Start test'}</Button>

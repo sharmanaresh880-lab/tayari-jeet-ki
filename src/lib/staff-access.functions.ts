@@ -12,12 +12,14 @@ export const requestStaffAccount = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     const { createSupabaseAdminClient } = await import('@/integrations/supabase/admin.server');
     const admin = createSupabaseAdminClient();
+    const { data: lab } = await admin.from('labs').select('id').eq('id', data.labId).maybeSingle();
+    if (!lab) throw new Error('Choose your school and lab from the list.');
     const { data: created, error } = await admin.auth.admin.createUser({
       email: data.email,
       password: data.password,
       email_confirm: true,
       app_metadata: { signup_role: 'staff' },
-      user_metadata: { display_name: data.displayName },
+      user_metadata: { display_name: data.displayName, lab_id: data.labId },
     });
     if (error) {
       console.error('[staff request]', error.message);
@@ -27,7 +29,7 @@ export const requestStaffAccount = createServerFn({ method: 'POST' })
     // made an ordinary student profile. Mark it pending staff here; never leave an active account.
     const userId = created.user.id;
     const { data: marked, error: markError } = await admin.from('profiles')
-      .upsert({ id: userId, email: data.email, display_name: data.displayName, role: 'staff', status: 'pending' }, { onConflict: 'id' })
+      .upsert({ id: userId, email: data.email, display_name: data.displayName, role: 'staff', status: 'pending', lab_id: data.labId }, { onConflict: 'id' })
       .select('id').single();
     if (markError || !marked) {
       console.error('[staff request] could not mark profile pending', markError?.message);
