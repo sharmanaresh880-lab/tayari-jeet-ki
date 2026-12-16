@@ -70,10 +70,11 @@ export type LabCheck =
 /**
  * Decides what happens after sign-in. Students and staff must sign in to their own lab.
  * An account with no lab yet takes the lab picked at sign-in (or is asked to choose one).
- * The admin may open any lab; the one picked at sign-in becomes the lab shown first.
+ * The admin has an own lab too (the only lab the admin can change) but may open any lab to look at it;
+ * the one picked at sign-in becomes the lab shown first.
  */
 export function checkLab(role: 'student' | 'staff' | 'admin', accountLab: string | null, chosenLab: string | null): LabCheck {
-  if (role === 'admin') return accountLab || chosenLab ? { kind: 'ok', labId: (chosenLab || accountLab)! } : { kind: 'choose' };
+  if (role === 'admin' && accountLab) return { kind: 'ok', labId: chosenLab || accountLab };
   if (!accountLab) return chosenLab ? { kind: 'assign', labId: chosenLab } : { kind: 'choose' };
   if (chosenLab && chosenLab !== accountLab) return { kind: 'mismatch', accountLab, chosenLab };
   return { kind: 'ok', labId: accountLab };
