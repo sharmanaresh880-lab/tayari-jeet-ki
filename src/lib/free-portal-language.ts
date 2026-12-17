@@ -34,11 +34,30 @@ const signInRows: Partial<Record<StudyLanguage, string[]>> = {
  Odia:["Tayari Jeet Ki କୁ ସ୍ୱାଗତ", "ଆପଣଙ୍କ ରୋବୋଟିକ୍ସ ଅଧ୍ୟୟନ ଓ ଅଭ୍ୟାସ ପୋର୍ଟାଲ", "ଛାତ୍ର", "କର୍ମଚାରୀ", "ଛାତ୍ର ସାଇନ୍-ଇନ୍", "କର୍ମଚାରୀ ଓ ଆଡମିନ୍ ସାଇନ୍-ଇନ୍", "ଇମେଲ୍", "ପାସୱାର୍ଡ", "ସାଇନ୍ ଇନ୍ କରନ୍ତୁ", "ପାସୱାର୍ଡ ଭୁଲିଗଲେ?", "Google ସହିତ ଜାରି ରଖନ୍ତୁ", "ଛାତ୍ର ଖାତା ତିଆରି କରନ୍ତୁ"],
 };
 
+// Menu items added with the lab-wise portal.
+const labLabels = ['Study Material', 'Practice Test', 'Manage Lab Content', 'Admin Panel'];
+const labRows: Partial<Record<StudyLanguage, string[]>> = {
+ Hindi:['अध्ययन सामग्री','अभ्यास टेस्ट','लैब सामग्री प्रबंधित करें','एडमिन पैनल'],
+ Tamil:['பாடப் பொருள்','பயிற்சித் தேர்வு','ஆய்வக உள்ளடக்க மேலாண்மை','நிர்வாகப் பலகம்'],
+ Bengali:['পাঠ্য উপকরণ','অনুশীলন পরীক্ষা','ল্যাবের বিষয়বস্তু পরিচালনা','অ্যাডমিন প্যানেল'],
+ Marathi:['अभ्यास साहित्य','सराव चाचणी','लॅब साहित्य व्यवस्थापन','ॲडमिन पॅनल'],
+ Telugu:['అధ్యయన సామగ్రి','అభ్యాస పరీక్ష','ల్యాబ్ కంటెంట్ నిర్వహణ','అడ్మిన్ ప్యానెల్'],
+ Gujarati:['અભ્યાસ સામગ્રી','પ્રેક્ટિસ ટેસ્ટ','લેબ સામગ્રી સંચાલન','એડમિન પેનલ'],
+ Kannada:['ಅಧ್ಯಯನ ಸಾಮಗ್ರಿ','ಅಭ್ಯಾಸ ಪರೀಕ್ಷೆ','ಲ್ಯಾಬ್ ವಿಷಯ ನಿರ್ವಹಣೆ','ಅಡ್ಮಿನ್ ಪ್ಯಾನೆಲ್'],
+ Malayalam:['പഠന സാമഗ്രി','പരിശീലന പരീക്ഷ','ലാബ് ഉള്ളടക്കം നിയന്ത്രിക്കുക','അഡ്മിൻ പാനൽ'],
+ Punjabi:['ਅਧਿਐਨ ਸਮੱਗਰੀ','ਅਭਿਆਸ ਟੈਸਟ','ਲੈਬ ਸਮੱਗਰੀ ਪ੍ਰਬੰਧਨ','ਐਡਮਿਨ ਪੈਨਲ'],
+ Urdu:['مطالعاتی مواد','مشقی ٹیسٹ','لیب مواد کا انتظام','ایڈمن پینل'],
+ Assamese:['অধ্যয়ন সামগ্ৰী','অনুশীলন পৰীক্ষা','লেব সামগ্ৰী পৰিচালনা','এডমিন পেনেল'],
+ Nepali:['अध्ययन सामग्री','अभ्यास परीक्षा','ल्याब सामग्री व्यवस्थापन','एडमिन प्यानल'],
+ Odia:['ଅଧ୍ୟୟନ ସାମଗ୍ରୀ','ଅଭ୍ୟାସ ପରୀକ୍ଷା','ଲ୍ୟାବ ବିଷୟବସ୍ତୁ ପରିଚାଳନା','ଆଡମିନ୍ ପ୍ୟାନେଲ୍'],
+};
+
 /** Bundled labels for a language; anything not listed stays in English. No AI or network call. */
 export function freePortalDictionary(language: StudyLanguage): Record<string,string> {
  const row = rows[language]; const signIn = signInRows[language];
  return Object.fromEntries([
   ...labels.map((label,i)=>[label,row?.[i] ?? label]),
   ...signInLabels.map((label,i)=>[label,signIn?.[i] ?? label]),
+  ...labLabels.map((label,i)=>[label,labRows[language]?.[i] ?? label]),
  ]);
 }

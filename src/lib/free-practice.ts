@@ -47,6 +47,10 @@ function usableSentence(sentence: string) {
   if (/\.{3,}|\t|_{3,}/.test(sentence)) return false; // table-of-contents leaders and form blanks
   if (/^[—–-]/.test(sentence)) return false; // slide titles and running headers
   if (/\b[a-z]{2,}[A-Z][a-z]/.test(sentence)) return false; // words glued together by PDF table extraction
+  if (/[A-Z][a-z]{4,}[A-Z][a-z]{4,}/.test(sentence)) return false; // two capitalised words glued ("DescriptionExample")
+  if (/\b[a-z]{3,}[A-Z]{2,}\b/.test(sentence)) return false; // a word glued to a keyword ("variableVAR")
+  if (/\b[a-z]{19,}\b/.test(sentence)) return false; // several lowercase words glued ("beforeprogramexecutionafter")
+  if (/^(\S+(?:\s\S+){0,3})\s+\1\b/i.test(sentence)) return false; // a heading repeated in front ("Static errors Static errors are …")
   if ((sentence.match(/(^|\s)\d+(?=\s|$)/g) ?? []).length >= 4) return false; // numbered diagram labels
   if (/^\d+(\.\d+)*\.?\s+\S/.test(sentence)) return false; // starts with a section number ("1 Introduction 1.1 …")
   if (/\b\d+\.\d+(\.\d+)*\s+[A-Z][a-z]/.test(sentence)) return false; // a section heading glued into the sentence
@@ -89,6 +93,8 @@ function bestBlank(sentence: string, frequency: Map<string, number>) {
   tokens.forEach((word, index) => {
     if (stopwords.has(word.toLowerCase())) return;
     if (word.length < 3 || (word.length < 5 && wordShape(word) === 'word')) return;
+    // Never use a glued PDF artefact as the answer a student has to type or pick.
+    if (/[a-z]{3,}[A-Z]{2,}$/.test(word) || /^[a-z]{19,}$/.test(word) || /[A-Z][a-z]{4,}[A-Z][a-z]{4,}/.test(word)) return;
     // Words seen only once in the chosen pages are often PDF artefacts ("DescriptionExample"), so skip them.
     if (wordShape(word) === 'code' && ((frequency.get(word) ?? 0) < 2 || (/[a-z][A-Z]/.test(word) && word.length > 12))) return;
     // Skip blanks that would still be visible inside another word ("position" in "positions").
