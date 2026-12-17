@@ -164,7 +164,7 @@ function PortalBody({ user, role, startLab }: { user: StudentUser; role: Role; s
           {!lab && labs.isSuccess && <p role="alert">Your lab could not be found. It may have been renamed or removed. Contact the admin.</p>}
           {role === 'admin' && lab && !canManage && <p className="flex items-start gap-2 rounded-md border border-amber-400 bg-amber-50 p-3 text-sm text-amber-900"><Lock size={16} className="mt-0.5 shrink-0" /><span><strong>View only.</strong> You are looking at {labName}. Only {labName} staff can add or delete its material. You manage {ownLabName ? <strong>{ownLabName}</strong> : 'your own lab'}{ownLabName ? '' : ' (choose it in the Admin Panel)'}.</span></p>}
 
-          {lab && active === "Study Material" && <LabLibrary key={labId} labId={labId} labName={labName} manuals={manuals} onReadManual={m => readBook(m)} {...(canManage ? { onManage: () => go('Manage Lab Content') } : {})} />}
+          {lab && active === "Study Material" && <LabLibrary key={labId} labId={labId} labName={labName} manuals={manuals} onReadManual={m => readBook(m)} canDownload={role !== 'student'} {...(canManage ? { onManage: () => go('Manage Lab Content') } : {})} />}
 
           {lab && active === "Practice Test" && <PracticeGenerator key={labId} userId={user.id} labId={labId} labName={labName} refresh={records.refresh} />}
 
