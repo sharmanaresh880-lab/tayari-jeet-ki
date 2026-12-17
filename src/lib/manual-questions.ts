@@ -43,3 +43,14 @@ export const outputSchema = {
     },
   } } },
 };
+
+/** Questions from a staff-uploaded lab file: the browser reads the file's pages and sends their text. */
+export const labFileGenerationInput = z.object({
+  id: z.string().uuid(), contentId: z.string().uuid(),
+  startPage: z.number().int().min(1), endPage: z.number().int().min(1),
+  count: z.number().int().min(minimumQuestions).max(maximumQuestions), format: z.enum(['MCQ', 'Q&A', 'Flash Card']), language: z.enum(studyLanguages),
+  pages: z.array(z.object({ page: z.number().int().min(1), text: z.string().max(40000) })).min(1).max(maximumSourcePages),
+}).refine(v => v.endPage >= v.startPage && v.endPage - v.startPage + 1 <= maximumSourcePages, `Select 1–${maximumSourcePages} consecutive pages.`)
+  .refine(v => v.pages.length === v.endPage - v.startPage + 1 && v.pages.every((p, i) => p.page === v.startPage + i), 'The pages sent do not match the chosen range.')
+  .refine(v => v.pages.reduce((n, p) => n + p.text.length, 0) <= 1000000, 'This section is too large. Choose fewer pages.');
+export const labMaterialId = (contentId: string) => `lab:${contentId}`;
