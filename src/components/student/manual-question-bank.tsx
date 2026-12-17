@@ -1,11 +1,14 @@
 import { usePortalLanguage } from './portal-language';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useServerFn } from '@tanstack/react-start';
 import { Sparkles, BookOpen, RefreshCw, Download, Play, Eye, Pencil, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
-import { generateManualQuestions } from '@/lib/manual-questions.functions';
+import { generateLabFileQuestions, generateManualQuestions } from '@/lib/manual-questions.functions';
+import { readLabFile, readableKind, type FileTextPage } from '@/lib/lab-file-text';
+import { storageBucket } from '@/lib/lab-content';
+import { useLabContent } from './lab-content-manager';
 import { deleteQuestionSet, removeSetQuestion, renameQuestionSet } from '@/lib/question-sets.functions';
 import { setTitle } from '@/lib/question-sets';
 import type { Database } from '@/integrations/supabase/types';
@@ -16,13 +19,19 @@ import { mockTestTopics } from '@/lib/student-quiz';
 import { matchesMockTopic } from '@/lib/mock-test-materials';
 import {ReadAloud} from './study-audio';
 
-type Props = { userId: string; manuals: StudyMaterial[]; view: 'generate' | 'bank' | 'create-test'; onBank: () => void; onRead: (material: StudyMaterial, page?: number) => void; onTakeTest?: (setId: string) => void; onTests?: (setId: string) => void };
-export function ManualQuestionBank({ userId, manuals, view, onBank, onRead, onTakeTest, onTests }: Props) {
+type Props = { userId: string; labId?: string; manuals: StudyMaterial[]; view: 'generate' | 'bank' | 'create-test'; onBank: () => void; onRead: (material: StudyMaterial, page?: number) => void; onTakeTest?: (setId: string) => void; onTests?: (setId: string) => void };
+export function ManualQuestionBank({ userId, labId = '', manuals, view, onBank, onRead, onTakeTest, onTests }: Props) {
   const {t} = usePortalLanguage();
   const available = manuals.filter(m => ['PDF','PPTX'].includes(m.type) && m.sections?.length);
   const [topic,setTopic] = useState<string>(mockTestTopics[0]);
   const eligible = available.filter(m => (m.sections?.length ?? 0) >= minimumSourcePages && (view !== 'create-test' || matchesMockTopic(m,topic)));
+  // Files staff uploaded to this lab (PDF, PowerPoint, Word) can be used too; their text is read in the browser.
+  const labContent = useLabContent(labId);
+  const labFiles = (labContent.data ?? []).filter(c => c.kind === 'file' && !c.hidden && readableKind(c.file_name));
+  const [labPages, setLabPages] = useState<Record<string, FileTextPage[] | 'error'>>({});
   const [manualId, setManualId] = useState(eligible[0]?.id ?? '');
+  const labFile = manualId.startsWith('lab:') ? labFiles.find(f => `lab:${f.id}` === manualId) : undefined;
+  const filePages = labFile ? labPages[labFile.id] : undefined;
   // Kept as typed text so a box can be cleared and never shows a stray 0 or leading zeros (010).
   const [startText, setStartText] = useState('1'); const [endText, setEndText] = useState(() => String(Math.min(20, eligible[0]?.sections?.length ?? 1)));
   const [countText, setCountText] = useState('10');
@@ -34,14 +43,34 @@ export function ManualQuestionBank({ userId, manuals, view, onBank, onRead, onTa
   const [filter, setFilter] = useState('all');
   const [languageFilter,setLanguageFilter] = useState('all');
   const [showAll, setShowAll] = useState(false);
-  const client = useQueryClient(); const generate = useServerFn(generateManualQuestions);
+  const client = useQueryClient(); const generate = useServerFn(generateManualQuestions); const generateLab = useServerFn(generateLabFileQuestions);
   const key = ['student-records', userId, 'manual-questions'];
   const sets = useQuery({ queryKey: key, queryFn: async ({ signal }) => {
     const { data, error } = await supabase.from('manual_question_sets').select().eq('user_id', userId).order('created_at', { ascending: false }).limit(100).abortSignal(signal);
     if (error) throw new Error('Unable to load your question bank.'); return data;
   }, refetchInterval: query => query.state.data?.some(s => s.status === 'generating') ? 5000 : false });
   const material = available.find(m => m.id === manualId);
-  const maxPage = material?.sections?.length ?? 1;
+  const maxPage = labFile ? (Array.isArray(filePages) ? filePages.length : 1) : material?.sections?.length ?? 1;
+  const reading = !!labFile && filePages === undefined;
+
+  // Pick the first lab file when there is no built-in manual to start with.
+  useEffect(() => { if (!manualId && labFiles[0]) { setManualId(`lab:${labFiles[0].id}`); setStartText('1'); } }, [manualId, labFiles.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Read a chosen lab file once (kept for this visit).
+  useEffect(() => {
+    if (!labFile || labPages[labFile.id] !== undefined) return;
+    let stop = false;
+    setMessage('Reading the file…');
+    void (async () => {
+      try {
+        const { data, error } = await supabase.storage.from(storageBucket).createSignedUrl(labFile.file_path, 600);
+        if (error || !data) throw new Error('Could not open the file. Check your internet and try again.');
+        const pages = await readLabFile(data.signedUrl, labFile.file_name);
+        if (stop) return;
+        setLabPages(prev => ({ ...prev, [labFile.id]: pages })); setEndText(String(Math.min(20, pages.length))); setMessage('');
+      } catch (e) { if (!stop) { setLabPages(prev => ({ ...prev, [labFile.id]: 'error' })); setMessage(e instanceof Error ? e.message : 'Could not read this file.'); } }
+    })();
+    return () => { stop = true; };
+  }, [labFile?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const running = sets.data?.some(s => s.status === 'generating') ?? false;
   const rangeLimit = Math.min(maxPage, maximumSourcePages);
   const problems = view === 'bank' ? [] : [
@@ -55,14 +84,17 @@ export function ManualQuestionBank({ userId, manuals, view, onBank, onRead, onTa
     countText !== '' && (count < minimumQuestions || count > maximumQuestions) && `Questions must be between ${minimumQuestions} and ${maximumQuestions}.`,
   ].filter((p): p is string => Boolean(p));
   const digits = (value: string) => value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 4);
-  const valid = problems.length === 0 && eligible.some(m=>m.id===manualId) && end <= maxPage && generationInput.safeParse({ id: requestId ?? '00000000-0000-4000-8000-000000000000', materialId: manualId, startPage: start, endPage: end, count, format, language }).success;
+  const sourceReady = labFile ? Array.isArray(filePages) : eligible.some(m=>m.id===manualId);
+  const valid = problems.length === 0 && sourceReady && end <= maxPage && generationInput.safeParse({ id: requestId ?? '00000000-0000-4000-8000-000000000000', materialId: manualId, startPage: start, endPage: end, count, format, language }).success;
   const inputClass = 'mt-2 w-full rounded-md border border-input bg-card p-3 text-foreground';
   async function submit() {
-    if (!valid || !material) return;
-    setBusy(true); setMessage('Reading manual pages and generating questions…');
+    if (!valid || (!material && !labFile)) return;
+    setBusy(true); setMessage(labFile ? 'Generating questions from the file…' : 'Reading manual pages and generating questions…');
     const id = requestId ?? crypto.randomUUID(); setRequestId(id);
     try {
-      const result = await generate({ data: { id, materialId: manualId, startPage: start, endPage: end, count, format, language } });
+      const result = labFile && Array.isArray(filePages)
+        ? await generateLab({ data: { id, contentId: labFile.id, startPage: start, endPage: end, count, format, language, pages: filePages.slice(start - 1, end) } })
+        : await generate({ data: { id, materialId: manualId, startPage: start, endPage: end, count, format, language } });
       await client.invalidateQueries({ queryKey: key });
       if (result.status === 'completed') { setMessage('Questions saved to your question bank.'); setRequestId(null); if (onTests) onTests(result.id); else onBank(); }
       else setMessage(result.error_message || 'Generation is still running. Check the question bank before starting another request.');
@@ -75,7 +107,12 @@ export function ManualQuestionBank({ userId, manuals, view, onBank, onRead, onTa
     {view !== 'bank' && <form className="space-y-4" onSubmit={e => { e.preventDefault(); void submit(); }}>
       <fieldset disabled={busy || running || sets.isPending || sets.isError} className="space-y-4">
         {view === 'create-test' && <label className="block text-sm">{t('Mock Test Topic')}<select className={inputClass} value={topic} onChange={e=>{const next=e.target.value; setTopic(next); setManualId(available.find(m=>(m.sections?.length??0)>=minimumSourcePages && matchesMockTopic(m,next))?.id??''); setStart(1); setEnd(Math.min(20, available.find(m=>matchesMockTopic(m,next))?.sections?.length ?? 1)); setRequestId(null);}}>{mockTestTopics.map(item=><option key={item} value={item}>{t(item)}</option>)}</select></label>}
-        <label className="block text-sm">{t('Uploaded manual')}<select className={inputClass} value={manualId} onChange={e => { setManualId(e.target.value); setStart(1); setEnd(Math.min(20, available.find(m=>m.id===e.target.value)?.sections?.length ?? 1)); setRequestId(null); }}>{eligible.length===0 && <option value="">{t('No qualifying manual')}</option>}{eligible.map(m => <option key={m.id} value={m.id}>{t(m.title)}</option>)}</select></label>
+        <label className="block text-sm">{t('Manual or lab file')}<select className={inputClass} value={manualId} onChange={e => { const v = e.target.value; setManualId(v); setStart(1); const f = v.startsWith('lab:') ? labPages[v.slice(4)] : undefined; setEnd(Math.min(20, Array.isArray(f) ? f.length : available.find(m=>m.id===v)?.sections?.length ?? 1)); setRequestId(null); setMessage(''); }}>
+          {eligible.length===0 && labFiles.length===0 && <option value="">{t('No qualifying manual')}</option>}
+          {eligible.length > 0 && <optgroup label="Built-in manuals">{eligible.map(m => <option key={m.id} value={m.id}>{t(m.title)}</option>)}</optgroup>}
+          {labFiles.length > 0 && <optgroup label="Your lab's files">{labFiles.map(f => <option key={f.id} value={`lab:${f.id}`}>{f.title}</option>)}</optgroup>}
+        </select></label>
+        {reading && <p role="status" className="text-sm text-primary">Reading {labFile?.title}… big files can take up to a minute.</p>}
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
           <label className="text-sm">{t('From page / slide')}<span className="text-muted-foreground"> (1–{maxPage})</span><input type="text" inputMode="numeric" required value={startText} onChange={e => { setStartText(digits(e.target.value)); setRequestId(null); }} className={inputClass} /></label>
           <label className="text-sm">{t('To page / slide')}<span className="text-muted-foreground"> (last: {maxPage})</span><input type="text" inputMode="numeric" required value={endText} onChange={e => { setEndText(digits(e.target.value)); setRequestId(null); }} className={inputClass} /></label>
@@ -85,19 +122,19 @@ export function ManualQuestionBank({ userId, manuals, view, onBank, onRead, onTa
         </div>
         <p className="text-sm text-muted-foreground">Free fill-in-the-blank practice made from real sentences in the manual · No AI or credits needed. Prompts use your selected language; the manual sentences and answers stay in the manual’s original language.</p>
         <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-          <span>This manual has <strong className="text-foreground">{maxPage}</strong> pages / slides (page 1 to page {maxPage}).</span>
+          <span>{reading ? 'Reading the file…' : <>This {labFile ? 'file' : 'manual'} has <strong className="text-foreground">{maxPage}</strong> pages / slides (page 1 to page {maxPage}).</>}</span>
           <Button type="button" variant="outline" size="sm" onClick={() => { setStart(1); setEnd(rangeLimit); setRequestId(null); }}>{maxPage > maximumSourcePages ? `First ${rangeLimit} pages` : 'Whole manual'}</Button>
           <span>For more questions, choose more pages.</span>
         </div>
         {problems.length > 0 && <ul role="alert" className="list-disc space-y-1 pl-5 text-sm text-amber-700">{problems.map(p => <li key={p}>{p}</li>)}</ul>}
-        {eligible.length === 0 && <p role="alert">No {view==='create-test' ? topic : ''} manual is available for this topic yet.</p>}
+        {eligible.length === 0 && labFiles.length === 0 && <p role="alert">No {view==='create-test' ? topic : ''} manual or lab file is available yet.</p>}
         <Button disabled={!valid}><Sparkles />{busy ? t('Generating…') : requestId ? t('Check generation') : view==='create-test' ? t('Create Mock Test') : t('Generate practice questions')}</Button>
       </fieldset>
     </form>}
     <p role="status" className="text-sm text-muted-foreground">{t(message || (running ? 'Generation in progress. Your saved set will appear here when it finishes.' : ''))}</p>
     <Button variant="outline" onClick={view !== 'bank' ? onBank : () => void sets.refetch()}><BookOpen />{view !== 'bank' ? t('View question bank') : t('Refresh question bank')}</Button>
     {view === 'bank' && <>
-      <label className="block text-sm">{t('Filter by manual')}<select className={inputClass} value={filter} onChange={e => setFilter(e.target.value)}><option value="all">{t('All manuals')}</option>{available.map(m => <option key={m.id} value={m.id}>{t(m.title)}</option>)}</select></label>
+      <label className="block text-sm">{t('Filter by manual')}<select className={inputClass} value={filter} onChange={e => setFilter(e.target.value)}><option value="all">{t('All manuals')}</option>{available.map(m => <option key={m.id} value={m.id}>{t(m.title)}</option>)}{labFiles.map(f => <option key={f.id} value={`lab:${f.id}`}>{f.title}</option>)}</select></label>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showAll} onChange={e => setShowAll(e.target.checked)} className="h-4 w-4" /><Eye size={16} />Show all answers (answer key)</label>
       <label className="block text-sm">{t('Filter by language')}<select className={inputClass} value={languageFilter} onChange={e=>setLanguageFilter(e.target.value)}><option value="all">{t('All languages')}</option>{studyLanguages.map(v=><option key={v} value={v}>{languageLabels[v]}</option>)}</select></label>
       {sets.isPending && <p role="status">{t('Loading saved questions…')}</p>}
