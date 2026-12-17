@@ -17,6 +17,8 @@ import { AdminPanel } from '@/components/student/admin-panel';
 import { AccountGate } from '@/components/student/account-gate';
 import { MockTestCenter } from '@/components/student/mock-test-center';
 import { accessFor, canManageLab, navFor, roleLabels, type Role } from '@/lib/roles';
+import { readableKind } from '@/lib/lab-file-text';
+import { useLabContent } from '@/components/student/lab-content-manager';
 import { useHiddenManuals } from '@/components/student/lab-bookshelf';
 import { LabGate } from '@/components/student/lab-gate';
 import { useLabs } from '@/components/student/lab-picker';
@@ -100,6 +102,9 @@ function PortalBody({ user, role, startLab }: { user: StudentUser; role: Role; s
   const allManuals = useMemo(() => manualsForLab(roboticsMaterials, labName), [labName]);
   const hiddenManuals = useHiddenManuals(labId);
   const manuals = useMemo(() => allManuals.filter(m => !(hiddenManuals.data ?? []).includes(m.id)), [allManuals, hiddenManuals.data]);
+  // Question-bank menus also appear when staff have uploaded readable files (PDF, PowerPoint, Word) to this lab.
+  const labContent = useLabContent(labId);
+  const labHasReadableFiles = (labContent.data ?? []).some(c => c.kind === 'file' && !c.hidden && readableKind(c.file_name));
   const [selectedBook, setSelectedBook] = useState<Book | undefined>();
   const [sourcePage, setSourcePage] = useState<number | undefined>();
   const [openTestId, setOpenTestId] = useState<string | null>(null);
@@ -115,7 +120,7 @@ function PortalBody({ user, role, startLab }: { user: StudentUser; role: Role; s
   const selectedRecord = materials.find(m => m.material_id === book?.id);
   const readBook = (next: Book, page?: number) => { setSourcePage(page); setSelectedBook(next); setActive('View Books'); };
 
-  const nav = navFor(role, { hasManuals: manuals.length > 0, canManage });
+  const nav = navFor(role, { hasManuals: manuals.length > 0 || labHasReadableFiles, canManage });
   const ownLabName = labs.data?.labs.find(l => l.id === ownLab)?.name ?? '';
   const displayName = profile?.display_name || user.email || 'Student';
   const go = (item: string) => { setActive(item); setOpenTestId(null); };
@@ -215,14 +220,14 @@ function PortalBody({ user, role, startLab }: { user: StudentUser; role: Role; s
             </section>
           )}
 
-          {active === "Build Question Bank" && manuals.length > 0 &&
-            <ManualQuestionBank userId={user.id} manuals={manuals} view="generate" onBank={() => setActive('Question Bank')} onRead={readBook} onTests={id => openTests(id)} />}
+          {active === "Build Question Bank" && (manuals.length > 0 || labHasReadableFiles) &&
+            <ManualQuestionBank userId={user.id} labId={labId} manuals={manuals} view="generate" onBank={() => setActive('Question Bank')} onRead={readBook} onTests={id => openTests(id)} />}
 
-          {active === "Question Bank" && manuals.length > 0 &&
-            <ManualQuestionBank userId={user.id} manuals={manuals} view="bank" onBank={() => setActive('Question Bank')} onRead={readBook} onTakeTest={id => openTests(id)} />}
+          {active === "Question Bank" && (manuals.length > 0 || labHasReadableFiles) &&
+            <ManualQuestionBank userId={user.id} labId={labId} manuals={manuals} view="bank" onBank={() => setActive('Question Bank')} onRead={readBook} onTakeTest={id => openTests(id)} />}
 
-          {active === "Create Mock Test" && manuals.length > 0 &&
-            <ManualQuestionBank key="create-test" userId={user.id} manuals={manuals} view="create-test" onBank={() => setActive('Question Bank')} onRead={readBook} onTests={id => openTests(id)} />}
+          {active === "Create Mock Test" && (manuals.length > 0 || labHasReadableFiles) &&
+            <ManualQuestionBank key="create-test" userId={user.id} labId={labId} manuals={manuals} view="create-test" onBank={() => setActive('Question Bank')} onRead={readBook} onTests={id => openTests(id)} />}
 
           {active === "Appear Mock Test" && <MockTestCenter userId={user.id} attempts={attempts} manuals={manuals} openSetId={openTestId} onOpenSet={setOpenTestId} refresh={records.refresh} onCreate={() => setActive('Create Mock Test')} onRead={readBook} />}
 
