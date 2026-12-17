@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { supabase } from '@/integrations/supabase/client';
 import type { Database } from '@/integrations/supabase/types';
-import { acceptedFiles, checkContent, checkFile, fileLabel, formatBytes, storageBucket, storagePath, titleFromFileName, type ContentKind } from '@/lib/lab-content';
+import { acceptedFiles, checkContent, checkFile, maxFileBytes, fileLabel, formatBytes, storageBucket, storagePath, titleFromFileName, type ContentKind } from '@/lib/lab-content';
 import { ConfirmDelete } from './confirm-delete';
 import { LabQuestionManager } from './lab-question-manager';
 import { BookshelfManager } from './lab-bookshelf';
@@ -29,7 +29,7 @@ export function useLabContent(labId: string) {
 
 const input = 'mt-1 h-11 w-full rounded-md border border-input bg-background px-3 text-[15px]';
 const kindInfo: Record<ContentKind, { label: string; icon: typeof FileText; help: string }> = {
-  file: { label: 'Upload files', icon: Upload, help: 'PDF, slides, Word, Excel, images, video or ZIP · up to 50 MB each · pick several at once' },
+  file: { label: 'Upload files', icon: Upload, help: 'PDF, slides, Word, Excel, images, video or ZIP · pick several at once · files over 50 MB are added as a Google Drive or YouTube link' },
   note: { label: 'Write a note', icon: StickyNote, help: 'Type or paste notes, steps or a summary students can read' },
   link: { label: 'Add a link', icon: Link2, help: 'A YouTube video, website or Google Drive file' },
 };
@@ -147,6 +147,18 @@ function MaterialManager({ labId }: { labId: string }) {
   </div>;
 }
 
+/** Short steps for putting a big file on Google Drive or YouTube so students can open it. */
+function BigFileSteps({ file }: { file: File }) {
+  const video = file.type.startsWith('video/');
+  return <ol className="list-decimal space-y-1 rounded-lg border border-border bg-accent/40 p-3 pl-8 text-sm">
+    {video
+      ? <><li>Open <a className="font-medium text-primary underline" href="https://studio.youtube.com" target="_blank" rel="noreferrer">YouTube Studio</a> and upload the video as <b>Unlisted</b> (only people with the link can watch).</li><li>Copy the video link.</li></>
+      : <><li>Open <a className="font-medium text-primary underline" href="https://drive.google.com/drive/my-drive" target="_blank" rel="noreferrer">Google Drive</a> and upload <b>{file.name}</b>.</li><li>Right-click it → <b>Share</b> → General access: <b>Anyone with the link</b> → <b>Copy link</b>.</li></>}
+    <li>Paste the link under <b>Web address</b> below and press <b>Add for students</b>.</li>
+    {video && <li className="list-none -ml-5 text-muted-foreground">Not a video, or no YouTube? Use Google Drive the same way.</li>}
+  </ol>;
+}
+
 function TopicField({ value, onChange, topics }: { value: string; onChange: (v: string) => void; topics: string[] }) {
   return <label className="block text-sm font-medium">Topic or chapter <span className="font-normal text-muted-foreground">(optional, helps students find it)</span>
     <input list="lab-topics" value={value} maxLength={120} onChange={e => onChange(e.target.value)} placeholder="e.g. Robot safety" className={input} />
@@ -154,7 +166,12 @@ function TopicField({ value, onChange, topics }: { value: string; onChange: (v: 
   </label>;
 }
 
-function AddContent({ kind, labId, topics, onDone }: { kind: ContentKind; labId: string; topics: string[]; onDone: (message: string) => Promise<void> }) {
+function AddContent({ kind: startKind, labId, topics, onDone }: { kind: ContentKind; labId: string; topics: string[]; onDone: (message: string) => Promise<void> }) {
+  const [kind, setKind] = useState<ContentKind>(startKind);
+  // Files over the upload limit are shared as a Google Drive / YouTube link instead.
+  const [bigFiles, setBigFiles] = useState<File[]>([]);
+  const [linkFor, setLinkFor] = useState<File | null>(null);
+  const [note, setNote] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [title, setTitle] = useState('');
   const [topic, setTopic] = useState('');
@@ -167,17 +184,27 @@ function AddContent({ kind, labId, topics, onDone }: { kind: ContentKind; labId:
   const picker = useRef<HTMLInputElement>(null);
 
   function pick(list: FileList | null) {
-    const chosen = [...(list ?? [])];
-    const problem = chosen.map(checkFile).find(Boolean);
-    setError(problem ?? '');
-    setFiles(problem ? [] : chosen);
-    if (!problem && chosen.length === 1 && !title) setTitle(titleFromFileName(chosen[0]!.name));
+    const chosen = [...(list ?? [])].filter(f => f.size > 0);
+    const big = chosen.filter(f => f.size > maxFileBytes);
+    const small = chosen.filter(f => f.size <= maxFileBytes && !checkFile(f));
+    setError(chosen.length === 0 && (list?.length ?? 0) > 0 ? 'That file is empty.' : '');
+    setBigFiles(big);
+    setFiles(small);
+    if (small.length === 1 && !title) setTitle(titleFromFileName(small[0]!.name));
+  }
+
+  function addAsLink(file: File) {
+    setLinkFor(file);
+    setKind('link');
+    setTitle(titleFromFileName(file.name));
+    setUrl('');
+    setError('');
   }
 
   async function save() {
     setError('');
     if (kind === 'file') {
-      if (files.length === 0) { setError('Choose at least one file.'); return; }
+      if (files.length === 0) { setError(bigFiles.length ? 'This file is over 50 MB. Press "Add it as a link" below.' : 'Choose at least one file.'); return; }
       setBusy(true);
       let done = 0;
       for (const file of files) {
@@ -195,7 +222,9 @@ function AddContent({ kind, labId, topics, onDone }: { kind: ContentKind; labId:
         done++;
       }
       setBusy(false); setProgress('');
-      await onDone(done === 1 ? `"${files[0]!.name}" was added. Students can open it now.` : `${done} files were added. Students can open them now.`);
+      const added = done === 1 ? `"${files[0]!.name}" was added. Students can open it now.` : `${done} files were added. Students can open them now.`;
+      if (bigFiles[0]) { setFiles([]); setNote(`${added} Now add the big file as a link.`); addAsLink(bigFiles[0]); return; }
+      await onDone(added);
       return;
     }
     const check = checkContent(kind, { title, topic, description, body, url });
@@ -204,18 +233,27 @@ function AddContent({ kind, labId, topics, onDone }: { kind: ContentKind; labId:
     const { error: saveError } = await supabase.from('lab_content').insert({ lab_id: labId, kind, ...check.data });
     setBusy(false);
     if (saveError) { setError('Could not save. Please try again.'); return; }
+    const others = linkFor ? bigFiles.filter(f => f !== linkFor) : [];
+    if (others[0]) { setBigFiles(others); setNote(`"${check.data.title}" was added. Next big file:`); setTopic(topic); setDescription(''); addAsLink(others[0]); return; }
     await onDone(`"${check.data.title}" was added. Students can see it now.`);
   }
 
   return <form className="space-y-4" onSubmit={e => { e.preventDefault(); void save(); }}>
-    <DialogHeader><DialogTitle>{kindInfo[kind].label}</DialogTitle><DialogDescription>{kindInfo[kind].help}</DialogDescription></DialogHeader>
+    <DialogHeader><DialogTitle>{linkFor ? 'Add a big file as a link' : kindInfo[kind].label}</DialogTitle><DialogDescription>{linkFor ? `${linkFor.name} is ${formatBytes(linkFor.size)}, so students will open it from Google Drive or YouTube.` : kindInfo[kind].help}</DialogDescription></DialogHeader>
+    {note && <p role="status" className="rounded-md bg-primary/10 p-2 text-sm text-primary">{note}</p>}
+    {linkFor && <BigFileSteps file={linkFor} />}
     {kind === 'file' && <div>
       <input ref={picker} type="file" multiple accept={acceptedFiles} className="sr-only" onChange={e => pick(e.target.files)} />
       <button type="button" onClick={() => picker.current?.click()}
         onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); pick(e.dataTransfer.files); }}
         className="flex w-full flex-col items-center gap-2 rounded-xl border-2 border-dashed border-primary/50 bg-accent/40 p-6 text-center hover:border-primary">
-        <Upload className="text-primary" /><span className="font-semibold">Click to choose files, or drag them here</span><span className="text-xs text-muted-foreground">Up to 50 MB each</span>
+        <Upload className="text-primary" /><span className="font-semibold">Click to choose files, or drag them here</span><span className="text-xs text-muted-foreground">Any size — files over 50 MB are added as a link</span>
       </button>
+      {bigFiles.length > 0 && <div role="status" className="mt-3 space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
+        <p className="font-medium">{bigFiles.length === 1 ? 'This file is' : 'These files are'} bigger than 50 MB. Put {bigFiles.length === 1 ? 'it' : 'each one'} on Google Drive or YouTube and add the link — students open it the same way.</p>
+        <ul className="space-y-1">{bigFiles.map(f => <li key={f.name + f.size} className="flex flex-wrap items-center justify-between gap-2"><span className="min-w-0 truncate">{f.name} · {formatBytes(f.size)}</span>{files.length === 0 && <Button type="button" size="sm" onClick={() => addAsLink(f)}><Link2 />Add it as a link</Button>}</li>)}</ul>
+        {files.length > 0 && <p>Press <b>Add for students</b>: the other {files.length === 1 ? 'file uploads' : `${files.length} files upload`} first, then you add the big {bigFiles.length === 1 ? 'one' : 'ones'} as a link.</p>}
+      </div>}
       {files.length > 0 && <ul className="mt-3 space-y-1 text-sm">{files.map(f => <li key={f.name} className="flex items-center justify-between gap-2 rounded border border-border px-2 py-1"><span className="truncate">{f.name}</span><span className="shrink-0 text-muted-foreground">{formatBytes(f.size)}</span></li>)}</ul>}
     </div>}
     {(kind !== 'file' || files.length <= 1) && <label className="block text-sm font-medium">Title<input required={kind !== 'file'} value={title} maxLength={200} onChange={e => setTitle(e.target.value)} placeholder={kind === 'file' ? 'Taken from the file name if left empty' : 'e.g. Robot safety rules'} className={input} /></label>}
