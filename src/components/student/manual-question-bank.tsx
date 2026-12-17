@@ -5,14 +5,15 @@ import { useServerFn } from '@tanstack/react-start';
 import { Sparkles, BookOpen, RefreshCw, Download, Play, Eye, Pencil, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
-import { generateLabFileQuestions, generateManualQuestions } from '@/lib/manual-questions.functions';
+import { saveQuestionSet } from '@/lib/manual-questions.functions';
+import { createFreeQuestions } from '@/lib/free-practice';
 import { readLabFile, readableKind, type FileTextPage } from '@/lib/lab-file-text';
 import { storageBucket } from '@/lib/lab-content';
 import { useLabContent } from './lab-content-manager';
 import { deleteQuestionSet, removeSetQuestion, renameQuestionSet } from '@/lib/question-sets.functions';
 import { setTitle } from '@/lib/question-sets';
 import type { Database } from '@/integrations/supabase/types';
-import { practiceQuestionSchema, minimumSourcePages, maximumSourcePages, minimumQuestions, maximumQuestions, generationInput } from '@/lib/manual-questions';
+import { practiceQuestionSchema, minimumSourcePages, maximumSourcePages, minimumQuestions, maximumQuestions, generationInput, manualPages } from '@/lib/manual-questions';
 import type { StudyMaterial } from '@/lib/study-materials';
 import { studyLanguages, languageLabels, isStudyLanguage, languageDirection, languageCodes, type StudyLanguage } from '@/lib/study-languages';
 import { mockTestTopics } from '@/lib/student-quiz';
@@ -43,7 +44,7 @@ export function ManualQuestionBank({ userId, labId = '', manuals, view, onBank, 
   const [filter, setFilter] = useState('all');
   const [languageFilter,setLanguageFilter] = useState('all');
   const [showAll, setShowAll] = useState(false);
-  const client = useQueryClient(); const generate = useServerFn(generateManualQuestions); const generateLab = useServerFn(generateLabFileQuestions);
+  const client = useQueryClient(); const save = useServerFn(saveQuestionSet);
   const key = ['student-records', userId, 'manual-questions'];
   const sets = useQuery({ queryKey: key, queryFn: async ({ signal }) => {
     const { data, error } = await supabase.from('manual_question_sets').select().eq('user_id', userId).order('created_at', { ascending: false }).limit(100).abortSignal(signal);
@@ -90,11 +91,16 @@ export function ManualQuestionBank({ userId, labId = '', manuals, view, onBank, 
   async function submit() {
     if (!valid || (!material && !labFile)) return;
     setBusy(true); setMessage(labFile ? 'Generating questions from the file…' : 'Reading manual pages and generating questions…');
-    const id = requestId ?? crypto.randomUUID(); setRequestId(id);
+    let id = requestId;
     try {
-      const result = labFile && Array.isArray(filePages)
-        ? await generateLab({ data: { id, contentId: labFile.id, startPage: start, endPage: end, count, format, language, pages: filePages.slice(start - 1, end) } })
-        : await generate({ data: { id, materialId: manualId, startPage: start, endPage: end, count, format, language } });
+      // Questions are made here in the browser; the server only checks and saves them.
+      const pages = labFile && Array.isArray(filePages) ? filePages.slice(start - 1, end) : manualPages(material!, start, end);
+      if (pages.map(p => p.text).join('').trim().length < 100) throw new Error('These pages contain too little readable text. Choose another section.');
+      await new Promise(r => setTimeout(r, 30)); // let the "Generating…" message show first
+      const questions = createFreeQuestions(pages, count, format, language);
+      // Only a set that is being saved gets an id, so a retry after a save problem never makes a duplicate.
+      if (!id) { id = crypto.randomUUID(); setRequestId(id); }
+      const result = await save({ data: { id, materialId: manualId, materialTitle: (labFile?.title ?? material?.title ?? 'Practice set').slice(0, 200), startPage: start, endPage: end, count, format, language, questions } });
       await client.invalidateQueries({ queryKey: key });
       if (result.status === 'completed') { setMessage('Questions saved to your question bank.'); setRequestId(null); if (onTests) onTests(result.id); else onBank(); }
       else setMessage(result.error_message || 'Generation is still running. Check the question bank before starting another request.');
