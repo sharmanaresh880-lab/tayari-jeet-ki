@@ -26,8 +26,12 @@ import { PracticeGenerator } from '@/components/student/practice-generator';
 import { labLabel, manualsForLab } from '@/lib/labs';
 
 export const Route = createFileRoute("/")({
-  validateSearch: (search: Record<string, unknown>): { confirmed?: boolean } =>
-    search.confirmed === true || search.confirmed === "true" ? { confirmed: true } : {},
+  // Share links: /?as=student&lab=industrial-robotics opens sign-in with the tab and lab already chosen.
+  validateSearch: (search: Record<string, unknown>): { confirmed?: boolean; as?: 'student' | 'staff' | 'admin'; lab?: string } => ({
+    ...(search.confirmed === true || search.confirmed === "true" ? { confirmed: true } : {}),
+    ...(search.as === 'student' || search.as === 'staff' || search.as === 'admin' ? { as: search.as } : {}),
+    ...(typeof search.lab === 'string' && search.lab.length <= 120 ? { lab: search.lab } : {}),
+  }),
   head: () => ({
     meta: [
       { title: "Tayari Jeet Ki · TATA IIS — Aaj ki tayari, kal ki jeet" },
@@ -55,13 +59,13 @@ const questionBank: Question[] = [
 
 function TayariJeetKi() {
   const { user, loading, error } = useStudentSession();
-  const { confirmed } = Route.useSearch();
+  const { confirmed, as, lab } = Route.useSearch();
   if (loading) return <div className="study-library min-h-screen bg-background p-8 text-foreground" role="status">Checking sign-in…</div>;
   if (error) return <div className="study-library min-h-screen bg-background p-8 text-foreground"><p role="alert">{error}</p><Button onClick={() => window.location.reload()}>Retry</Button></div>;
   // One language setting for the sign-in page and the portal, so a choice made before signing in stays.
   return <PortalLanguageProvider>
     {!user
-      ? <StudentLogin {...(confirmed ? { notice: 'Your email is confirmed. Choose your school and lab, then sign in with your email and password.' } : {})} />
+      ? <StudentLogin {...(confirmed ? { notice: 'Your email is confirmed. Choose your school and lab, then sign in with your email and password.' } : {})} {...(as ? { linkRole: as } : {})} {...(lab ? { linkLab: lab } : {})} />
       : <StudentPortal key={user.id} user={user} />}
   </PortalLanguageProvider>;
 }
@@ -164,7 +168,7 @@ function PortalBody({ user, role, startLab }: { user: StudentUser; role: Role; s
 
           {lab && active === "Practice Test" && <PracticeGenerator key={labId} userId={user.id} labId={labId} labName={labName} refresh={records.refresh} />}
 
-          {lab && active === "Manage Lab Content" && canManage && <LabContentManager key={labId} labId={labId} labName={fullLab || labName} manuals={allManuals} />}
+          {lab && active === "Manage Lab Content" && canManage && <LabContentManager key={labId} labId={labId} labName={fullLab || labName} shortName={labName} manuals={allManuals} />}
           {lab && active === "Manage Lab Content" && !canManage && <p className="rounded-lg border border-dashed border-border p-6 text-center text-muted-foreground">You can add or delete material only in your own lab.</p>}
 
           {active === "View Books" && book && (
