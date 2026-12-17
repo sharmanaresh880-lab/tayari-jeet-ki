@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BookOpen, Download, ExternalLink, FileText, Link2, Search, StickyNote, Library, Settings2 } from 'lucide-react';
+import { BookOpen, Download, FileText, Link2, Search, StickyNote, Library, Settings2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { supabase } from '@/integrations/supabase/client';
 import { fileLabel, formatBytes, previewKind, storageBucket } from '@/lib/lab-content';
 import type { StudyMaterial } from '@/lib/study-materials';
 import { useLabContent, type ContentRow } from './lab-content-manager';
+import { ImageViewer, OfficeViewer, PdfViewer, VideoViewer } from './file-viewer';
 import { usePortalLanguage } from './portal-language';
 
 /** Students: everything their lab's staff added, plus the built-in manuals that belong to the lab. */
-export function LabLibrary({ labId, labName, manuals, onReadManual, onManage }: { labId: string; labName: string; manuals: StudyMaterial[]; onReadManual: (m: StudyMaterial) => void; onManage?: () => void }) {
+export function LabLibrary({ labId, labName, manuals, onReadManual, onManage, canDownload = false }: { labId: string; labName: string; manuals: StudyMaterial[]; onReadManual: (m: StudyMaterial) => void; onManage?: () => void; canDownload?: boolean }) {
   const { t } = usePortalLanguage();
   const content = useLabContent(labId);
   const [search, setSearch] = useState('');
@@ -74,12 +75,13 @@ export function LabLibrary({ labId, labName, manuals, onReadManual, onManage }: 
     </div>}
 
     <Dialog open={open !== null} onOpenChange={o => { if (!o) setOpen(null); }}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-4xl">{open && <OpenItem item={open} />}</DialogContent>
+      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-4xl">{open && <OpenItem item={open} canDownload={canDownload} />}</DialogContent>
     </Dialog>
   </section>;
 }
 
-function OpenItem({ item }: { item: ContentRow }) {
+/** Students view files only; staff and the admin also get a Download button to manage their files. */
+function OpenItem({ item, canDownload }: { item: ContentRow; canDownload: boolean }) {
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [text, setText] = useState<string | null>(null);
@@ -106,16 +108,17 @@ function OpenItem({ item }: { item: ContentRow }) {
     {item.kind === 'file' && <>
       {error && <p role="alert" className="text-destructive">{error}</p>}
       {!url && !error && <p role="status">Opening…</p>}
-      {url && kind === 'pdf' && <iframe title={item.title} src={url} className="h-[70vh] w-full rounded-md border border-border" />}
-      {url && kind === 'image' && <img src={url} alt={item.title} className="mx-auto max-h-[70vh] rounded-md" />}
-      {url && kind === 'video' && <video src={url} controls className="max-h-[70vh] w-full rounded-md" />}
-      {url && kind === 'audio' && <audio src={url} controls className="w-full" />}
+      {url && kind === 'pdf' && <PdfViewer url={url} title={item.title} />}
+      {url && kind === 'office' && <OfficeViewer url={url} title={item.title} />}
+      {url && kind === 'image' && <ImageViewer url={url} title={item.title} />}
+      {url && kind === 'video' && <VideoViewer url={url} />}
+      {url && kind === 'audio' && <audio src={url} controls controlsList="nodownload" onContextMenu={e => e.preventDefault()} className="w-full" />}
       {url && kind === 'text' && <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-md border border-border p-3 text-sm">{text ?? 'Loading…'}</pre>}
-      {url && kind === 'download' && <p className="text-muted-foreground">{fileLabel(item.file_name)} files open in their own app. Download it to read it.</p>}
-      <div className="flex flex-wrap gap-2">
-        <Button onClick={() => void download()}><Download />Download {fileLabel(item.file_name)}</Button>
-        {url && kind !== 'download' && <Button variant="outline" onClick={() => window.open(url, '_blank', 'noopener,noreferrer')}><ExternalLink />Open in new tab</Button>}
-      </div>
+      {url && kind === 'download' && <p className="text-muted-foreground">{fileLabel(item.file_name)} files can't be shown in the portal.{canDownload ? ' Download it to check it, or upload it as PDF or slides so students can read it.' : ' Ask your trainer to share it as a PDF or slides.'}</p>}
+      {canDownload && <div className="flex flex-wrap items-center gap-2">
+        <Button variant="outline" onClick={() => void download()}><Download />Download {fileLabel(item.file_name)}</Button>
+        <span className="text-xs text-muted-foreground">Only staff and the admin see this button. Students can only view.</span>
+      </div>}
     </>}
   </div>;
 }
