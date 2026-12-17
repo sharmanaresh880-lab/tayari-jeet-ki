@@ -8,9 +8,9 @@ export const Route = createFileRoute('/email-confirmed')({
 });
 
 /**
- * The confirmation link in the sign-up email lands here. Supabase confirms the address and would
- * sign the student straight in; instead we end that session and send them to the sign-in page,
- * so their first sign-in is a deliberate one with their own password.
+ * The confirmation link in the sign-up email lands here. Supabase confirms the address and signs
+ * the student in, so we take them straight into their lab's portal. If the link was opened in a
+ * browser that cannot keep the session, they land on the sign-in page with a "confirmed" note.
  */
 function EmailConfirmed() {
   const navigate = useNavigate();
@@ -25,10 +25,10 @@ function EmailConfirmed() {
       return;
     }
     void (async () => {
-      // Reading the session lets Supabase finish processing the link before we sign out.
-      await supabase.auth.getSession();
-      await supabase.auth.signOut({ scope: 'local' });
-      await navigate({ to: '/', search: { confirmed: true }, replace: true });
+      // Reading the session lets Supabase finish processing the link.
+      const { data } = await supabase.auth.getSession();
+      setMessage(data.session ? 'Email confirmed. Opening your portal…' : 'Email confirmed.');
+      await navigate({ to: '/', search: data.session ? {} : { confirmed: true }, replace: true });
     })().catch(() => setMessage('Your email may already be confirmed. Go to the sign-in page and try signing in.'));
   }, [navigate]);
 
