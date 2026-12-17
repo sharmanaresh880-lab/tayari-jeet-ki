@@ -28,6 +28,9 @@ import { PracticeGenerator } from '@/components/student/practice-generator';
 import { labLabel, manualsForLab } from '@/lib/labs';
 
 export const Route = createFileRoute("/")({
+  // The portal is drawn in the browser. This keeps the large built-in manual text out of the
+  // server's work on each visit, so it fits the free hosting plan's per-request limit.
+  ssr: false,
   // Share links: /?as=student&lab=industrial-robotics opens sign-in with the tab and lab already chosen.
   validateSearch: (search: Record<string, unknown>): { confirmed?: boolean; as?: 'student' | 'staff' | 'admin'; lab?: string } => ({
     ...(search.confirmed === true || search.confirmed === "true" ? { confirmed: true } : {}),
