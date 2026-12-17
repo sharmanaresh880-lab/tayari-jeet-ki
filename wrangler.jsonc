@@ -1,0 +1,11 @@
+// Cloudflare Workers settings. `npm run build` makes dist/; Cloudflare then runs `npx wrangler deploy`.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "tayari-jeet-ki",
+  "main": "dist/server/server.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // Study files, scripts and styles are served straight from here; everything else goes to the server code.
+  "assets": { "directory": "dist/client" },
+  "observability": { "enabled": true }
+}

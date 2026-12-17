@@ -36,3 +36,4 @@ test-results/
 
 # Netlify build output
 .netlify
+.wrangler

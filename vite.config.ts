@@ -25,7 +25,7 @@ export default defineConfig(({ mode, command }) => {
       tanstackStart({ server: { entry: "server" } }),
       // Builds the server functions as Netlify Functions. Build-only: its local
       // emulation (Deno edge functions) crashes `vite dev` on this machine.
-      ...(command === "build" ? [netlify()] : []),
+      ...(command === "build" && process.env.NETLIFY ? [netlify()] : []),
       viteReact(),
       tailwindcss(),
     ],
