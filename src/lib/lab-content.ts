@@ -50,11 +50,12 @@ export function formatBytes(bytes: number) {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-export type Preview = 'pdf' | 'image' | 'video' | 'audio' | 'text' | 'download';
+export type Preview = 'pdf' | 'office' | 'image' | 'video' | 'audio' | 'text' | 'download';
 /** How a file opens in the portal; anything else is downloaded. */
 export function previewKind(fileName: string, mime = ''): Preview {
   const ext = fileName.toLowerCase().split('.').pop() ?? '';
   if (ext === 'pdf' || mime === 'application/pdf') return 'pdf';
+  if (['ppt', 'pptx', 'doc', 'docx', 'xls', 'xlsx'].includes(ext)) return 'office'; // shown with the Office viewer
   if (['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(ext) || mime.startsWith('image/')) return 'image';
   if (['mp4', 'webm'].includes(ext) || mime.startsWith('video/')) return 'video';
   if (['mp3', 'wav', 'ogg'].includes(ext) || mime.startsWith('audio/')) return 'audio';

@@ -138,7 +138,10 @@ test('staff uploads: size limit, safe storage paths, readable titles and preview
   assert.equal(titleFromFileName('robot_safety-notes.pdf'), 'Robot safety notes');
   assert.equal(previewKind('x.PDF'), 'pdf');
   assert.equal(previewKind('clip.mp4'), 'video');
-  assert.equal(previewKind('slides.pptx'), 'download');
+  assert.equal(previewKind('slides.pptx'), 'office');
+  assert.equal(previewKind('notes.DOCX'), 'office');
+  assert.equal(previewKind('marks.xlsx'), 'office');
+  assert.equal(previewKind('bundle.zip'), 'download');
 });
 
 test('notes need text and links need a full web address', () => {
