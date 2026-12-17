@@ -71,7 +71,7 @@ export function StudentLogin({ notice, linkRole, linkLab }: { notice?: string; l
           options: { emailRedirectTo: `${window.location.origin}/email-confirmed`, data: { display_name: name.trim(), lab_id: labId } },
         });
         if (error) setMessage(signUpProblem(error.message));
-        else if (!data.session) { setMode('sign-in'); setPassword(''); setMessage('Check your email and click the confirmation link. It brings you back here to sign in.'); }
+        else if (!data.session) { setMode('sign-in'); setPassword(''); setMessage(`We sent a confirmation link to ${email.trim()}. Open it to finish and you'll be signed in. Can't find it? Check the Spam or Promotions folder.`); }
         return;
       }
       if (mode === 'sign-up' && tab === 'staff') {
@@ -129,7 +129,7 @@ export function StudentLogin({ notice, linkRole, linkLab }: { notice?: string; l
       </div>
       <h2 className="mb-4 mt-5 text-base font-semibold">{t(heading)}</h2>
       {notice && <p role="status" className="mb-4 flex items-start gap-2 rounded-md border border-primary/40 bg-primary/10 p-3 text-sm"><CheckCircle2 size={18} className="mt-0.5 shrink-0 text-primary" />{notice}</p>}
-      {tab === 'student' && mode === 'sign-up' && <p className="mb-4 text-sm text-muted-foreground">Free student access. Choose your lab, fill in the form and you're signed in straight away.</p>}
+      {tab === 'student' && mode === 'sign-up' && <p className="mb-4 text-sm text-muted-foreground">Free student access. We'll email you a link to confirm your address. Click it and you're signed in to your lab.</p>}
       {tab === 'staff' && mode === 'sign-up' && <p className="mb-4 text-sm text-muted-foreground">Staff accounts are approved by the portal admin. No confirmation email is sent.</p>}
       <form className="space-y-4" onSubmit={e => { e.preventDefault(); void submit(); }}>
         {mode !== 'recover' && <div className="rounded-lg border border-primary/30 bg-primary/5 p-3">
@@ -156,6 +156,6 @@ export function StudentLogin({ notice, linkRole, linkLab }: { notice?: string; l
       </div>
     </section>
     </main>
-    <footer className="border-t border-border bg-card px-4 py-4 text-center text-[13px] text-muted-foreground"><p className="mb-1 text-sm italic text-foreground">Skilling India's youth, together with TATA IIS.</p>Sign in to your own lab · Students sign up in one step · Staff accounts are approved by the admin</footer>
+    <footer className="border-t border-border bg-card px-4 py-4 text-center text-[13px] text-muted-foreground"><p className="mb-1 text-sm italic text-foreground">Skilling India's youth, together with TATA IIS.</p>Sign in to your own lab · Students confirm their email · Staff accounts are approved by the admin</footer>
   </div>;
 }
