@@ -46,7 +46,7 @@ export function LabContentManager({ labId, labName, shortName, manuals, initialS
     </div>
     <LabShareBox lab={{ name: shortName }} />
     <div role="tablist" aria-label="What to manage" className="inline-grid grid-cols-3 gap-1 rounded-lg border border-border bg-card p-1">
-      {([['material', 'Study material', FolderOpen], ['questions', 'Question bank', ListChecks], ['bookshelf', 'Bookshelf', Library]] as const).map(([value, label, Icon]) =>
+      {([['material', 'Study material', FolderOpen], ['questions', 'Question bank', ListChecks], ['bookshelf', 'Built-in manuals (old)', Library]] as const).map(([value, label, Icon]) =>
         <button key={value} type="button" role="tab" aria-selected={section === value} onClick={() => setSection(value)}
           className={`flex min-h-11 items-center gap-2 rounded-md px-4 text-sm font-semibold transition-colors ${section === value ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'}`}><Icon size={16} />{label}</button>)}
     </div>
