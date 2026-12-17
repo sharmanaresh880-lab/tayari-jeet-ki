@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { Mail, Eye, EyeOff, GraduationCap, BriefcaseBusiness, CheckCircle2, User } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -6,17 +6,27 @@ import { supabase } from '@/integrations/supabase/client';
 import { requestStaffAccount } from '@/lib/staff-access.functions';
 import { staffRequestInput } from '@/lib/roles';
 import { PortalLanguagePicker, usePortalLanguage } from './portal-language';
-import { LabPicker } from './lab-picker';
-import { rememberChosenLab } from '@/lib/labs';
+import { LabPicker, useLabs } from './lab-picker';
+import { findLabByLink, rememberChosenLab } from '@/lib/labs';
 
 type Tab = 'student' | 'staff';
 type Mode = 'sign-in' | 'sign-up' | 'recover';
 
 const inputClass = 'mt-1.5 h-11 w-full rounded-md border border-input bg-card px-3 text-[15px]';
 
-export function StudentLogin({ notice }: { notice?: string }) {
+/** Plain reasons for a failed sign-up, so students know what to fix. */
+export function signUpProblem(raw: string) {
+  const m = raw.toLowerCase();
+  if (m.includes('already registered') || m.includes('already exists')) return 'This email already has an account. Choose Sign in instead (or Forgot password).';
+  if (m.includes('password')) return 'Choose a stronger password: at least 8 characters, with letters and numbers.';
+  if (m.includes('email') && (m.includes('invalid') || m.includes('valid'))) return 'Check the email address — it looks incorrect.';
+  if (m.includes('rate') || m.includes('too many') || m.includes('security purposes')) return 'Many people are signing up at the same moment. Wait one minute and press Create account again.';
+  return 'Could not create the account right now. Wait a minute and try again, or tell your lab trainer.';
+}
+
+export function StudentLogin({ notice, linkRole, linkLab }: { notice?: string; linkRole?: 'student' | 'staff' | 'admin'; linkLab?: string }) {
   const { t } = usePortalLanguage();
-  const [tab, setTab] = useState<Tab>('student');
+  const [tab, setTab] = useState<Tab>(linkRole === 'staff' || linkRole === 'admin' ? 'staff' : 'student');
   const [mode, setMode] = useState<Mode>('sign-in');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -24,6 +34,15 @@ export function StudentLogin({ notice }: { notice?: string }) {
   const [showPassword, setShowPassword] = useState(false);
   const [schoolId, setSchoolId] = useState('');
   const [labId, setLabId] = useState('');
+  // A shared lab link fills in the school and lab once the list has loaded.
+  const labs = useLabs();
+  const [linkApplied, setLinkApplied] = useState(false);
+  useEffect(() => {
+    if (linkApplied || !labs.data || !linkLab) return;
+    const lab = findLabByLink(labs.data.labs, linkLab);
+    if (lab) { setSchoolId(lab.school_id); setLabId(lab.id); }
+    setLinkApplied(true);
+  }, [labs.data, linkLab, linkApplied]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const requestStaff = useServerFn(requestStaffAccount);
@@ -47,7 +66,7 @@ export function StudentLogin({ notice }: { notice?: string }) {
           email: email.trim(), password,
           options: { emailRedirectTo: `${window.location.origin}/email-confirmed`, data: { display_name: name.trim(), lab_id: labId } },
         });
-        if (error) setMessage('Account creation failed. Use a strong password and check your email, or sign in if already registered.');
+        if (error) setMessage(signUpProblem(error.message));
         else if (!data.session) { setMode('sign-in'); setPassword(''); setMessage('Check your email and click the confirmation link. It brings you back here to sign in.'); }
         return;
       }
@@ -61,7 +80,7 @@ export function StudentLogin({ notice }: { notice?: string }) {
       }
       const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (error) setMessage(tab === 'student'
-        ? 'Unable to sign in. Check your email and password, and confirm your email if you just registered.'
+        ? (/confirm/i.test(error.message) ? 'Your account is waiting for approval. Ask your lab trainer or the admin to activate it.' : 'Wrong email or password. If you are new, choose Create account first. Forgot it? Use Forgot password.')
         : 'Unable to sign in. Check your email and password.');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Sign-in is unavailable. Please try again.');
@@ -81,7 +100,7 @@ export function StudentLogin({ notice }: { notice?: string }) {
 
   const heading = mode === 'recover' ? 'Reset your password'
     : tab === 'student' ? (mode === 'sign-up' ? 'Create student account' : 'Student sign-in')
-    : (mode === 'sign-up' ? 'Request a staff account' : 'Staff & admin sign-in');
+    : (mode === 'sign-up' ? 'Request a staff account' : linkRole === 'admin' ? 'Admin sign-in' : 'Staff & admin sign-in');
 
   return <div className="flex min-h-screen flex-col bg-background text-foreground">
     <header className="border-b border-border bg-card px-4 py-4 sm:px-10">

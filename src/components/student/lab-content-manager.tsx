@@ -9,6 +9,7 @@ import { acceptedFiles, checkContent, checkFile, fileLabel, formatBytes, storage
 import { ConfirmDelete } from './confirm-delete';
 import { LabQuestionManager } from './lab-question-manager';
 import { BookshelfManager } from './lab-bookshelf';
+import { LabShareBox } from './share-links';
 import type { StudyMaterial } from '@/lib/study-materials';
 
 export type ContentRow = Database['public']['Tables']['lab_content']['Row'];
@@ -34,13 +35,14 @@ const kindInfo: Record<ContentKind, { label: string; icon: typeof FileText; help
 };
 
 /** Staff and admin: add, edit, hide and delete their lab's study material and questions. */
-export function LabContentManager({ labId, labName, manuals, initialSection = 'material' }: { labId: string; labName: string; manuals: StudyMaterial[]; initialSection?: 'material' | 'questions' | 'bookshelf' }) {
+export function LabContentManager({ labId, labName, shortName, manuals, initialSection = 'material' }: { labId: string; labName: string; shortName: string; manuals: StudyMaterial[]; initialSection?: 'material' | 'questions' | 'bookshelf' }) {
   const [section, setSection] = useState<'material' | 'questions' | 'bookshelf'>(initialSection);
   return <section className="study-library space-y-5 text-foreground">
     <div className="rounded-xl border border-border bg-card px-5 py-4">
       <h1 className="text-2xl font-bold tracking-tight">Manage Lab Content</h1>
       <p className="mt-1 text-muted-foreground">Add, change or delete material for <strong className="text-foreground">{labName}</strong>. Only this lab's students see it, and only this lab's staff can change it. Hide an item to take it away without deleting it.</p>
     </div>
+    <LabShareBox lab={{ name: shortName }} />
     <div role="tablist" aria-label="What to manage" className="inline-grid grid-cols-3 gap-1 rounded-lg border border-border bg-card p-1">
       {([['material', 'Study material', FolderOpen], ['questions', 'Question bank', ListChecks], ['bookshelf', 'Bookshelf', Library]] as const).map(([value, label, Icon]) =>
         <button key={value} type="button" role="tab" aria-selected={section === value} onClick={() => setSection(value)}

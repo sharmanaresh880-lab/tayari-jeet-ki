@@ -4,6 +4,7 @@ import { ShieldCheck, Check, X, RefreshCw, Search, ChevronDown, ChevronRight, Us
 import { labLabel } from '@/lib/labs';
 import { useLabs } from './lab-picker';
 import { SchoolsLabsManager } from './schools-labs-manager';
+import { ShareLinksPanel } from './share-links';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
 import type { Database } from '@/integrations/supabase/types';
@@ -188,6 +189,8 @@ export function AdminPanel({ adminId, adminLab, books, onOwnLabChanged }: { admi
         </Fragment>; })}</tbody>
       </table></div>}
     </section>
+
+    <ShareLinksPanel />
 
     <SchoolsLabsManager />
   </section>;
