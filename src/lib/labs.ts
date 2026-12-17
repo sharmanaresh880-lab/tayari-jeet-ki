@@ -79,3 +79,25 @@ export function checkLab(role: 'student' | 'staff' | 'admin', accountLab: string
   if (chosenLab && chosenLab !== accountLab) return { kind: 'mismatch', accountLab, chosenLab };
   return { kind: 'ok', labId: accountLab };
 }
+
+/** "Cobot / AMR" -> "cobot-amr", "Welding (M&R)" -> "welding-m-r": short, readable names for links. */
+export function labSlug(name: string) {
+  return name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
+/** Finds the lab a shared link points to (by its link name or its id). */
+export function findLabByLink<T extends { id: string; name: string }>(labs: T[], value: string | undefined) {
+  if (!value) return undefined;
+  const v = value.trim().toLowerCase();
+  return labs.find(l => l.id === v || labSlug(l.name) === labSlug(v));
+}
+
+export type LinkRole = 'student' | 'staff' | 'admin';
+export const linkRoles: LinkRole[] = ['student', 'staff', 'admin'];
+
+/** A link that opens the sign-in page with the account type (and lab) already chosen. */
+export function signInLink(origin: string, role: LinkRole, lab?: { name: string }) {
+  const params = new URLSearchParams({ as: role });
+  if (lab && role !== 'admin') params.set('lab', labSlug(lab.name));
+  return `${origin}/?${params.toString()}`;
+}

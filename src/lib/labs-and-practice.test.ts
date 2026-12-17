@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkLab, groupLabs, labLabel, manualsForLab } from './labs';
+import { checkLab, findLabByLink, groupLabs, labLabel, labSlug, manualsForLab, signInLink } from './labs';
 import { buildPracticeTest, gradeLabTest, labQuestionInput, matchingQuestions, questionsFromCsv, csvTemplate, parseCsv, submitLabTestInput, topicCounts, type LabQuestion } from './lab-practice';
 import { checkContent, checkFile, previewKind, storagePath, titleFromFileName } from './lab-content';
 import { roboticsMaterials } from './robotics-materials';
@@ -147,4 +147,25 @@ test('notes need text and links need a full web address', () => {
   assert.ok('error' in checkContent('link', { title: 'Video', url: 'youtube' }));
   assert.ok('data' in checkContent('link', { title: 'Video', url: 'https://youtube.com/watch?v=1' }));
   assert.ok('error' in checkContent('file', { title: '' }));
+});
+
+test('share links: readable lab names that open the right lab and tab', () => {
+  assert.equal(labSlug('Cobot / AMR'), 'cobot-amr');
+  assert.equal(labSlug('Welding (M&R)'), 'welding-m-r');
+  assert.equal(labSlug('CAD / CAM / CAE'), 'cad-cam-cae');
+  assert.equal(labSlug('3D Printing'), '3d-printing');
+  const labs = [{ id: 'l1', name: 'Industrial Robotics' }, { id: 'l2', name: 'Cobot / AMR' }];
+  assert.equal(findLabByLink(labs, 'cobot-amr')?.id, 'l2');
+  assert.equal(findLabByLink(labs, 'Industrial Robotics')?.id, 'l1');
+  assert.equal(findLabByLink(labs, 'l1')?.id, 'l1');
+  assert.equal(findLabByLink(labs, 'nope'), undefined);
+  assert.equal(signInLink('https://x.app', 'student', labs[1]), 'https://x.app/?as=student&lab=cobot-amr');
+  assert.equal(signInLink('https://x.app', 'admin', labs[1]), 'https://x.app/?as=admin');
+});
+
+test('sign-up problems are explained in plain words', async () => {
+  const { signUpProblem } = await import('../components/student/student-login');
+  assert.match(signUpProblem('User already registered'), /already has an account/);
+  assert.match(signUpProblem('Password should be at least 6 characters'), /stronger password/);
+  assert.match(signUpProblem('For security purposes, you can only request this after 14 seconds.'), /Wait one minute/);
 });
