@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { supabase } from '@/integrations/supabase/client';
 import type { Database } from '@/integrations/supabase/types';
+import { uploadProblem, uploadResumable } from '@/lib/resumable-upload';
+import { supabasePublishableKey, supabaseUrl } from '@/integrations/supabase/env';
 import { acceptedFiles, checkContent, checkFile, maxFileBytes, fileLabel, formatBytes, storageBucket, storagePath, titleFromFileName, type ContentKind } from '@/lib/lab-content';
 import { ConfirmDelete } from './confirm-delete';
 import { LabQuestionManager } from './lab-question-manager';
@@ -218,23 +220,40 @@ function AddContent({ kind: startKind, labId, topics, onDone }: { kind: ContentK
     if (kind === 'file') {
       if (files.length === 0) { setError(bigFiles.length ? 'This file is over 50 MB. Press "Add it as a link" below.' : 'Choose at least one file.'); return; }
       setBusy(true);
+      const { data: { session } } = await supabase.auth.getSession();
+      const url = supabaseUrl(); const key = supabasePublishableKey();
+      if (!session || !url || !key) { setBusy(false); setError('Your sign-in has expired. Sign out and sign in again.'); return; }
       let done = 0;
-      for (const file of files) {
-        setProgress(`Uploading ${done + 1} of ${files.length}: ${file.name}…`);
+      const uploaded: string[] = [];
+      const failed: File[] = [];
+      const problems: string[] = [];
+      for (const [i, file] of files.entries()) {
+        const label = `Uploading ${i + 1} of ${files.length}: ${file.name}`;
+        setProgress(`${label}…`);
         const id = crypto.randomUUID();
         const path = storagePath(labId, file.name, id);
         const check = checkContent('file', { title: files.length === 1 && title.trim() ? title : titleFromFileName(file.name), topic, description });
-        if ('error' in check) { setError(check.error ?? 'Check the form.'); setBusy(false); return; }
-        const upload = await supabase.storage.from(storageBucket).upload(path, file, { contentType: file.type || undefined, upsert: false });
-        if (upload.error) { setError(`${file.name} could not be uploaded: ${upload.error.message}`); setBusy(false); setProgress(''); return; }
+        if ('error' in check) { setError(check.error ?? 'Check the form.'); setBusy(false); setProgress(''); return; }
+        try {
+          await uploadResumable({ storageUrl: url, apiKey: key, accessToken: session.access_token, bucket: storageBucket, path, file, contentType: file.type || undefined,
+            onProgress: f => setProgress(`${label} — ${Math.round(f * 100)}%`) });
+        } catch (e) { failed.push(file); problems.push(`${file.name}: ${uploadProblem(e)}`); continue; }
         const { error: rowError } = await supabase.from('lab_content').insert({
           id, lab_id: labId, kind: 'file', ...check.data, body: '', url: '', file_path: path, file_name: file.name.slice(0, 300), file_type: file.type.slice(0, 200), file_size: file.size,
         });
-        if (rowError) { await supabase.storage.from(storageBucket).remove([path]); setError(`${file.name} could not be saved. Please try again.`); setBusy(false); setProgress(''); return; }
+        if (rowError) { await supabase.storage.from(storageBucket).remove([path]); failed.push(file); problems.push(`${file.name}: could not be saved, please try again`); continue; }
+        uploaded.push(file.name);
         done++;
       }
       setBusy(false); setProgress('');
-      const added = done === 1 ? `"${files[0]!.name}" was added. Students can open it now.` : `${done} files were added. Students can open them now.`;
+      if (failed.length) {
+        // Keep only the files that failed, so pressing the button again does not add duplicates.
+        setFiles(failed);
+        setNote(done ? `${done} file${done > 1 ? 's were' : ' was'} added (${uploaded.join(', ')}).` : '');
+        setError(`${failed.length === 1 ? 'This file' : `${failed.length} files`} could not be uploaded — ${problems.join(' · ')}`);
+        return;
+      }
+      const added = done === 1 ? `"${uploaded[0]}" was added. Students can open it now.` : `${done} files were added. Students can open them now.`;
       if (bigFiles[0]) { setFiles([]); setNote(`${added} Now add the big file as a link.`); addAsLink(bigFiles[0]); return; }
       await onDone(added);
       return;
