@@ -32,7 +32,8 @@ function writeJson(key: string, value: unknown) {
 function useLabBank(labId: string) {
   return useQuery({
     queryKey: labQuestionsKey(labId, 'study'),
-    staleTime: 5 * 60 * 1000,
+    // Short, so questions staff add show up the next time a student opens Practice Test.
+    staleTime: 30 * 1000,
     retry: 1,
     queryFn: async ({ signal }): Promise<Bank> => {
       try {

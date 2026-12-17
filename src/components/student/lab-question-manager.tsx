@@ -119,7 +119,7 @@ export function LabQuestionManager({ labId }: { labId: string }) {
 
     <Dialog open={mode !== null || editing !== null} onOpenChange={open => { if (!open) { setMode(null); setEditing(null); } }}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-        {mode === 'add' && <QuestionForm labId={labId} topics={topics} onDone={async text => { setMode(null); setMessage(text); await refresh(); }} />}
+        {mode === 'add' && <QuestionForm labId={labId} topics={topics} onSaved={refresh} onDone={async text => { setMode(null); setMessage(text); await refresh(); }} />}
         {editing && <QuestionForm labId={labId} topics={topics} row={editing} onDone={async text => { setEditing(null); setMessage(text); await refresh(); }} />}
         {mode === 'import' && <ImportQuestions labId={labId} onDone={async text => { setMode(null); setMessage(text); await refresh(); }} />}
       </DialogContent>
@@ -127,7 +127,7 @@ export function LabQuestionManager({ labId }: { labId: string }) {
   </div>;
 }
 
-function QuestionForm({ labId, topics, row, onDone }: { labId: string; topics: string[]; row?: QuestionRow; onDone: (message: string) => Promise<void> }) {
+function QuestionForm({ labId, topics, row, onDone, onSaved }: { labId: string; topics: string[]; row?: QuestionRow; onDone: (message: string) => Promise<void>; onSaved?: () => Promise<void> }) {
   const initialOptions = row ? optionsOf(row) : ['', '', '', ''];
   const [kind, setKind] = useState<'mcq' | 'written'>(row && initialOptions.length === 0 ? 'written' : 'mcq');
   const [topic, setTopic] = useState(row?.topic ?? topics[0] ?? '');
@@ -158,6 +158,8 @@ function QuestionForm({ labId, topics, row, onDone }: { labId: string; topics: s
     if (!row && keepOpen) {
       setQuestion(''); setOptions(['', '', '', '']); setCorrect(0); setWritten(''); setExplanation('');
       setError('Saved. Add the next question.');
+      // Keep the list behind the dialog up to date while staff add several in a row.
+      await onSaved?.();
       return;
     }
     await onDone(row ? 'Question updated.' : 'Question added. Students can use it in practice tests now.');

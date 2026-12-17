@@ -44,6 +44,9 @@ export function LabLibrary({ labId, labName, manuals, onReadManual, onManage }: 
     {content.isError && <p role="alert">Could not load your lab's material. Check your internet. <Button variant="link" onClick={() => void content.refetch()}>Retry</Button></p>}
     {content.isSuccess && items.length === 0 && manuals.length === 0 && <p className="rounded-lg border border-dashed border-border p-6 text-center text-muted-foreground">Your staff have not added any material for {labName} yet. Check back soon.</p>}
 
+    {content.isSuccess && (items.length > 0 || manuals.length > 0) && shown.length === 0 && shownManuals.length === 0 &&
+      <p className="rounded-lg border border-dashed border-border p-6 text-center text-muted-foreground">Nothing matches {needle ? <>&ldquo;{search.trim()}&rdquo;</> : 'this topic'}. <button type="button" className="font-medium text-primary underline" onClick={() => { setSearch(''); setTopic(''); }}>Show everything</button></p>}
+
     {[...groups.entries()].map(([name, list]) => <div key={name} className="space-y-2">
       <h2 className="text-base font-semibold text-muted-foreground">{name}</h2>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

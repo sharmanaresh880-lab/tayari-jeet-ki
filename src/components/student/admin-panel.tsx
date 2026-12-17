@@ -166,7 +166,7 @@ export function AdminPanel({ adminId, adminLab, books, onOwnLabChanged }: { admi
         <label className="relative block w-full max-w-xs"><span className="sr-only">Search students</span><Search size={16} className="absolute left-3 top-3 text-muted-foreground" />
           <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name, email or ID" className="w-full rounded-md border border-input bg-card p-2 pl-9" /></label>
       </div>
-      {students.length === 0 && <p className="text-muted-foreground">{needle ? 'No students match your search.' : 'No students have signed up yet.'}</p>}
+      {students.length === 0 && <p className="text-muted-foreground">{needle ? 'No students match your search.' : labFilter === 'none' ? 'Every student has chosen a lab.' : labFilter ? 'No students in this lab yet.' : 'No students have signed up yet.'}</p>}
       {students.length > 0 && <div className="overflow-x-auto"><table className="w-full text-left text-sm">
         <thead><tr className="text-muted-foreground"><th className="py-2 pr-2"></th><th className="py-2 pr-4">Name</th><th className="py-2 pr-4">Student ID</th><th className="py-2 pr-4">Email</th><th className="py-2 pr-4">Lab</th><th className="py-2 pr-4">Joined</th><th className="py-2 pr-4">Books started / done</th><th className="py-2 pr-4">Quizzes</th><th className="py-2 pr-4">Best score</th><th className="py-2 pr-4">Question sets</th><th className="py-2"></th></tr></thead>
         <tbody>{students.map(s => { const p = s.profile; const expanded = open === p.id; return <Fragment key={p.id}>

@@ -14,6 +14,10 @@ type Mode = 'sign-in' | 'sign-up' | 'recover';
 
 const inputClass = 'mt-1.5 h-11 w-full rounded-md border border-input bg-card px-3 text-[15px]';
 
+// "Continue with Google" stays hidden until Google sign-in is switched on in Supabase
+// (Authentication → Sign In / Providers → Google) and VITE_GOOGLE_SIGN_IN=true is set in Netlify.
+const showGoogle = import.meta.env?.['VITE_GOOGLE_SIGN_IN'] === 'true';
+
 /** Plain reasons for a failed sign-up, so students know what to fix. */
 export function signUpProblem(raw: string) {
   const m = raw.toLowerCase();
@@ -125,7 +129,7 @@ export function StudentLogin({ notice, linkRole, linkLab }: { notice?: string; l
       </div>
       <h2 className="mb-4 mt-5 text-base font-semibold">{t(heading)}</h2>
       {notice && <p role="status" className="mb-4 flex items-start gap-2 rounded-md border border-primary/40 bg-primary/10 p-3 text-sm"><CheckCircle2 size={18} className="mt-0.5 shrink-0 text-primary" />{notice}</p>}
-      {tab === 'student' && mode === 'sign-up' && <p className="mb-4 text-sm text-muted-foreground">Free student access. You'll get an email to confirm your address before your first sign-in.</p>}
+      {tab === 'student' && mode === 'sign-up' && <p className="mb-4 text-sm text-muted-foreground">Free student access. Choose your lab, fill in the form and you're signed in straight away.</p>}
       {tab === 'staff' && mode === 'sign-up' && <p className="mb-4 text-sm text-muted-foreground">Staff accounts are approved by the portal admin. No confirmation email is sent.</p>}
       <form className="space-y-4" onSubmit={e => { e.preventDefault(); void submit(); }}>
         {mode !== 'recover' && <div className="rounded-lg border border-primary/30 bg-primary/5 p-3">
@@ -145,13 +149,13 @@ export function StudentLogin({ notice, linkRole, linkLab }: { notice?: string; l
       <div className="space-y-2">
         {mode === 'sign-in' && <Button variant="link" className="w-full" disabled={busy} onClick={() => { setMode('recover'); setMessage(''); }}>{t('Forgot password?')}</Button>}
         {mode === 'recover' && <Button variant="outline" className="w-full" disabled={busy} onClick={() => { setMode('sign-in'); setMessage(''); }}>Back to sign in</Button>}
-        {tab === 'student' && mode !== 'recover' && <Button className="google-sign-in h-11 w-full" variant="outline" disabled={busy} onClick={() => void google()}><svg aria-hidden="true" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09C6.22 6.86 8.87 4.75 12 4.75z"/></svg>{t('Continue with Google')}</Button>}
+        {showGoogle && tab === 'student' && mode !== 'recover' && <Button className="google-sign-in h-11 w-full" variant="outline" disabled={busy} onClick={() => void google()}><svg aria-hidden="true" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09C6.22 6.86 8.87 4.75 12 4.75z"/></svg>{t('Continue with Google')}</Button>}
         {mode !== 'recover' && <Button className="w-full" variant="ghost" disabled={busy} onClick={() => { setMode(mode === 'sign-up' ? 'sign-in' : 'sign-up'); setMessage(''); }}>
           {mode === 'sign-up' ? 'Already registered? Sign in' : tab === 'student' ? t('Create a student account') : 'New staff member? Request an account'}
         </Button>}
       </div>
     </section>
     </main>
-    <footer className="border-t border-border bg-card px-4 py-4 text-center text-[13px] text-muted-foreground"><p className="mb-1 text-sm italic text-foreground">Skilling India's youth, together with TATA IIS.</p>Sign in to your own lab · Students confirm their email · Staff accounts are approved by the admin</footer>
+    <footer className="border-t border-border bg-card px-4 py-4 text-center text-[13px] text-muted-foreground"><p className="mb-1 text-sm italic text-foreground">Skilling India's youth, together with TATA IIS.</p>Sign in to your own lab · Students sign up in one step · Staff accounts are approved by the admin</footer>
   </div>;
 }

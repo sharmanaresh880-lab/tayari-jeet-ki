@@ -102,6 +102,8 @@ export function ManualQuestionBank({ userId, manuals, view, onBank, onRead, onTa
       <label className="block text-sm">{t('Filter by language')}<select className={inputClass} value={languageFilter} onChange={e=>setLanguageFilter(e.target.value)}><option value="all">{t('All languages')}</option>{studyLanguages.map(v=><option key={v} value={v}>{languageLabels[v]}</option>)}</select></label>
       {sets.isPending && <p role="status">{t('Loading saved questions…')}</p>}
       {sets.data?.length === 0 && <p className="text-muted-foreground">{t('No generated practice questions yet.')}</p>}
+      {!!sets.data?.length && !sets.data.some(s => (filter === 'all' || s.material_id === filter) && (languageFilter==='all'||s.language===languageFilter)) &&
+        <p className="rounded-lg border border-dashed border-border p-4 text-muted-foreground">No question sets match these filters. <button type="button" className="font-medium text-primary underline" onClick={() => { setFilter('all'); setLanguageFilter('all'); }}>Show all sets</button></p>}
       {sets.data?.filter(s => (filter === 'all' || s.material_id === filter) && (languageFilter==='all'||s.language===languageFilter)).map(s => {
         const source = available.find(m => m.id === s.material_id);
         const parsed = practiceQuestionSchema.array().safeParse(s.questions);

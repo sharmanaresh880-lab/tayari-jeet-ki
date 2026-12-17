@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Check, Copy, Link2, Share2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { signInLink, type LinkRole } from '@/lib/labs';
@@ -7,18 +7,36 @@ import { useLabs } from './lab-picker';
 const origin = () => (typeof window === 'undefined' ? 'https://tayari-jeet-ki.netlify.app' : window.location.origin);
 
 /** A link with a Copy button (and Share on phones that support it). */
+/** Copies text: the modern clipboard first, then the older copy command some phones and in-app browsers still need. */
+function copyText(text: string): Promise<boolean> {
+  const fallback = () => {
+    try {
+      const area = document.createElement('textarea');
+      area.value = text; area.setAttribute('readonly', ''); area.style.position = 'fixed'; area.style.opacity = '0';
+      document.body.appendChild(area); area.select(); area.setSelectionRange(0, text.length);
+      const ok = document.execCommand('copy'); area.remove(); return ok;
+    } catch { return false; }
+  };
+  if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text).then(() => true, fallback);
+  return Promise.resolve(fallback());
+}
+
 export function CopyLink({ url, label }: { url: string; label: string }) {
-  const [copied, setCopied] = useState(false);
+  const [state, setState] = useState<'idle' | 'copied' | 'manual'>('idle');
+  const box = useRef<HTMLElement>(null);
   async function copy() {
-    try { await navigator.clipboard.writeText(url); }
-    catch { window.prompt('Copy this link:', url); return; }
-    setCopied(true); setTimeout(() => setCopied(false), 2000);
+    if (await copyText(url)) { setState('copied'); setTimeout(() => setState('idle'), 2000); return; }
+    // Copying is blocked here: select the link so the person can press Ctrl+C (or long-press on a phone).
+    const range = document.createRange(); if (box.current) { range.selectNodeContents(box.current); const sel = window.getSelection(); sel?.removeAllRanges(); sel?.addRange(range); }
+    setState('manual');
   }
+  const copied = state === 'copied';
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
   return <div className="flex min-w-0 items-center gap-2">
-    <code className="min-w-0 flex-1 truncate rounded border border-border bg-background px-2 py-1.5 text-xs" title={url}>{url}</code>
+    <code ref={box} className="min-w-0 flex-1 truncate rounded border border-border bg-background px-2 py-1.5 text-xs select-all" title={url}>{url}</code>
     <Button size="sm" variant="outline" onClick={() => void copy()} aria-label={`Copy ${label}`}>{copied ? <><Check />Copied</> : <><Copy />Copy</>}</Button>
     {canShare && <Button size="sm" variant="ghost" aria-label={`Share ${label}`} onClick={() => void navigator.share({ title: 'Tayari Jeet Ki · TATA IIS', text: label, url }).catch(() => {})}><Share2 /></Button>}
+    {state === 'manual' && <span role="status" className="shrink-0 text-xs text-muted-foreground">Selected — press Ctrl+C</span>}
   </div>;
 }
 
