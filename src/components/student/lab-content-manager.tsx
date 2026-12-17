@@ -29,9 +29,9 @@ export function useLabContent(labId: string) {
 
 const input = 'mt-1 h-11 w-full rounded-md border border-input bg-background px-3 text-[15px]';
 const kindInfo: Record<ContentKind, { label: string; icon: typeof FileText; help: string }> = {
-  file: { label: 'Upload files', icon: Upload, help: 'PDF, slides, Word, Excel, images, video or ZIP · pick several at once · files over 50 MB are added as a Google Drive or YouTube link' },
+  file: { label: 'Upload files', icon: Upload, help: 'PDF, slides, Word, Excel, images, video or ZIP · pick several at once · files over 50 MB are added as a OneDrive, Google Drive or YouTube link' },
   note: { label: 'Write a note', icon: StickyNote, help: 'Type or paste notes, steps or a summary students can read' },
-  link: { label: 'Add a link', icon: Link2, help: 'A YouTube video, website or Google Drive file' },
+  link: { label: 'Add a link', icon: Link2, help: 'A YouTube video, website, OneDrive or Google Drive file' },
 };
 
 /** Staff and admin: add, edit, hide and delete their lab's study material and questions. */
@@ -147,16 +147,28 @@ function MaterialManager({ labId }: { labId: string }) {
   </div>;
 }
 
-/** Short steps for putting a big file on Google Drive or YouTube so students can open it. */
+/** Short steps for putting a big file on YouTube, Google Drive or OneDrive so students can open it. */
+type BigFilePlace = 'youtube' | 'onedrive' | 'gdrive';
+const placeNames: Record<BigFilePlace, string> = { youtube: 'YouTube', onedrive: 'OneDrive', gdrive: 'Google Drive' };
 function BigFileSteps({ file }: { file: File }) {
   const video = file.type.startsWith('video/');
-  return <ol className="list-decimal space-y-1 rounded-lg border border-border bg-accent/40 p-3 pl-8 text-sm">
-    {video
-      ? <><li>Open <a className="font-medium text-primary underline" href="https://studio.youtube.com" target="_blank" rel="noreferrer">YouTube Studio</a> and upload the video as <b>Unlisted</b> (only people with the link can watch).</li><li>Copy the video link.</li></>
-      : <><li>Open <a className="font-medium text-primary underline" href="https://drive.google.com/drive/my-drive" target="_blank" rel="noreferrer">Google Drive</a> and upload <b>{file.name}</b>.</li><li>Right-click it → <b>Share</b> → General access: <b>Anyone with the link</b> → <b>Copy link</b>.</li></>}
-    <li>Paste the link under <b>Web address</b> below and press <b>Add for students</b>.</li>
-    {video && <li className="list-none -ml-5 text-muted-foreground">Not a video, or no YouTube? Use Google Drive the same way.</li>}
-  </ol>;
+  const places: BigFilePlace[] = video ? ['youtube', 'onedrive', 'gdrive'] : ['onedrive', 'gdrive'];
+  const [place, setPlace] = useState<BigFilePlace>(places[0]!);
+  const link = 'font-medium text-primary underline';
+  return <div className="space-y-2 rounded-lg border border-border bg-accent/40 p-3 text-sm">
+    <div role="tablist" aria-label="Where to put the file" className="flex flex-wrap gap-1">
+      {places.map(p => <button key={p} type="button" role="tab" aria-selected={place === p} onClick={() => setPlace(p)}
+        className={`rounded-md px-3 py-1.5 text-sm font-semibold ${place === p ? 'bg-primary text-primary-foreground' : 'bg-background text-muted-foreground hover:bg-accent'}`}>{placeNames[p]}</button>)}
+    </div>
+    <ol className="list-decimal space-y-1 pl-5">
+      {place === 'youtube' && <><li>Open <a className={link} href="https://studio.youtube.com" target="_blank" rel="noreferrer">YouTube Studio</a> and upload the video as <b>Unlisted</b> (only people with the link can watch).</li><li>Copy the video link.</li></>}
+      {place === 'onedrive' && <><li>Open <a className={link} href="https://www.office.com/launch/onedrive" target="_blank" rel="noreferrer">OneDrive</a> (sign in with your company email) and upload <b>{file.name}</b>.</li>
+        <li>Select it → <b>Share</b> → open the link settings (⚙ or "Anyone with the link…") → choose <b>Anyone</b> with <b>Can view</b> → <b>Apply</b> → <b>Copy link</b>.</li></>}
+      {place === 'gdrive' && <><li>Open <a className={link} href="https://drive.google.com/drive/my-drive" target="_blank" rel="noreferrer">Google Drive</a> and upload <b>{file.name}</b>.</li><li>Right-click it → <b>Share</b> → General access: <b>Anyone with the link</b> → <b>Copy link</b>.</li></>}
+      <li>Paste the link under <b>Web address</b> below and press <b>Add for students</b>.</li>
+    </ol>
+    {place === 'onedrive' && <p className="text-xs text-muted-foreground">If <b>Anyone</b> is greyed out, your company allows sharing only inside TATA IIS. Students who sign in with a personal email won&apos;t be able to open it, so use Google Drive or YouTube for that file instead.</p>}
+  </div>;
 }
 
 function TopicField({ value, onChange, topics }: { value: string; onChange: (v: string) => void; topics: string[] }) {
@@ -168,7 +180,7 @@ function TopicField({ value, onChange, topics }: { value: string; onChange: (v: 
 
 function AddContent({ kind: startKind, labId, topics, onDone }: { kind: ContentKind; labId: string; topics: string[]; onDone: (message: string) => Promise<void> }) {
   const [kind, setKind] = useState<ContentKind>(startKind);
-  // Files over the upload limit are shared as a Google Drive / YouTube link instead.
+  // Files over the upload limit are shared as a OneDrive / Google Drive / YouTube link instead.
   const [bigFiles, setBigFiles] = useState<File[]>([]);
   const [linkFor, setLinkFor] = useState<File | null>(null);
   const [note, setNote] = useState('');
@@ -239,7 +251,7 @@ function AddContent({ kind: startKind, labId, topics, onDone }: { kind: ContentK
   }
 
   return <form className="space-y-4" onSubmit={e => { e.preventDefault(); void save(); }}>
-    <DialogHeader><DialogTitle>{linkFor ? 'Add a big file as a link' : kindInfo[kind].label}</DialogTitle><DialogDescription>{linkFor ? `${linkFor.name} is ${formatBytes(linkFor.size)}, so students will open it from Google Drive or YouTube.` : kindInfo[kind].help}</DialogDescription></DialogHeader>
+    <DialogHeader><DialogTitle>{linkFor ? 'Add a big file as a link' : kindInfo[kind].label}</DialogTitle><DialogDescription>{linkFor ? `${linkFor.name} is ${formatBytes(linkFor.size)}, so students will open it from OneDrive, Google Drive or YouTube.` : kindInfo[kind].help}</DialogDescription></DialogHeader>
     {note && <p role="status" className="rounded-md bg-primary/10 p-2 text-sm text-primary">{note}</p>}
     {linkFor && <BigFileSteps file={linkFor} />}
     {kind === 'file' && <div>
@@ -250,7 +262,7 @@ function AddContent({ kind: startKind, labId, topics, onDone }: { kind: ContentK
         <Upload className="text-primary" /><span className="font-semibold">Click to choose files, or drag them here</span><span className="text-xs text-muted-foreground">Any size — files over 50 MB are added as a link</span>
       </button>
       {bigFiles.length > 0 && <div role="status" className="mt-3 space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
-        <p className="font-medium">{bigFiles.length === 1 ? 'This file is' : 'These files are'} bigger than 50 MB. Put {bigFiles.length === 1 ? 'it' : 'each one'} on Google Drive or YouTube and add the link — students open it the same way.</p>
+        <p className="font-medium">{bigFiles.length === 1 ? 'This file is' : 'These files are'} bigger than 50 MB. Put {bigFiles.length === 1 ? 'it' : 'each one'} on OneDrive, Google Drive or YouTube and add the link — students open it the same way.</p>
         <ul className="space-y-1">{bigFiles.map(f => <li key={f.name + f.size} className="flex flex-wrap items-center justify-between gap-2"><span className="min-w-0 truncate">{f.name} · {formatBytes(f.size)}</span>{files.length === 0 && <Button type="button" size="sm" onClick={() => addAsLink(f)}><Link2 />Add it as a link</Button>}</li>)}</ul>
         {files.length > 0 && <p>Press <b>Add for students</b>: the other {files.length === 1 ? 'file uploads' : `${files.length} files upload`} first, then you add the big {bigFiles.length === 1 ? 'one' : 'ones'} as a link.</p>}
       </div>}
