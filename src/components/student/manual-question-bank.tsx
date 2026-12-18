@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
 import { saveQuestionSet } from '@/lib/manual-questions.functions';
 import { createFreeQuestions } from '@/lib/free-practice';
-import { readLabFile, readableKind, type FileTextPage } from '@/lib/lab-file-text';
+import { readLabFile, readZipOfFiles, readableKind, type FileTextPage } from '@/lib/lab-file-text';
 import { storageBucket } from '@/lib/lab-content';
 import { useLabContent } from './lab-content-manager';
 import { deleteQuestionSet, removeSetQuestion, renameQuestionSet } from '@/lib/question-sets.functions';
@@ -29,10 +29,18 @@ export function ManualQuestionBank({ userId, labId = '', manuals, view, onBank, 
   // Files staff uploaded to this lab (PDF, PowerPoint, Word) can be used too; their text is read in the browser.
   const labContent = useLabContent(labId);
   const labFiles = (labContent.data ?? []).filter(c => c.kind === 'file' && !c.hidden && readableKind(c.file_name));
+  // Links (for example OneDrive) can't be read by the site; they are listed, greyed out, so nothing silently goes missing.
+  const labLinks = (labContent.data ?? []).filter(c => c.kind === 'link' && !c.hidden);
+  // Built-in ZIPs of study files (the printed assessments) are read in the browser, like lab files.
+  const zipManuals = manuals.filter(m => m.type === 'ZIP' && m.originalFile && (view !== 'create-test' || matchesMockTopic(m, topic)));
   const [labPages, setLabPages] = useState<Record<string, FileTextPage[] | 'error'>>({});
   const [manualId, setManualId] = useState(eligible[0]?.id ?? '');
   const labFile = manualId.startsWith('lab:') ? labFiles.find(f => `lab:${f.id}` === manualId) : undefined;
-  const filePages = labFile ? labPages[labFile.id] : undefined;
+  const zipManual = manualId.startsWith('zip:') ? zipManuals.find(m => `zip:${m.id}` === manualId) : undefined;
+  // Cache key of a source read in the browser (a lab file or a built-in ZIP).
+  const keyOf = (v: string) => (v.startsWith('lab:') ? v.slice(4) : v);
+  const fileKey = labFile || zipManual ? keyOf(manualId) : undefined;
+  const filePages = fileKey ? labPages[fileKey] : undefined;
   // Kept as typed text so a box can be cleared and never shows a stray 0 or leading zeros (010).
   const [startText, setStartText] = useState('1'); const [endText, setEndText] = useState(() => String(Math.min(20, eligible[0]?.sections?.length ?? 1)));
   const [countText, setCountText] = useState('10');
@@ -51,27 +59,32 @@ export function ManualQuestionBank({ userId, labId = '', manuals, view, onBank, 
     if (error) throw new Error('Unable to load your question bank.'); return data;
   }, refetchInterval: query => query.state.data?.some(s => s.status === 'generating') ? 5000 : false });
   const material = available.find(m => m.id === manualId);
-  const maxPage = labFile ? (Array.isArray(filePages) ? filePages.length : 1) : material?.sections?.length ?? 1;
-  const reading = !!labFile && filePages === undefined;
+  const maxPage = fileKey ? (Array.isArray(filePages) ? filePages.length : 1) : material?.sections?.length ?? 1;
+  const reading = !!fileKey && filePages === undefined;
 
   // Pick the first lab file when there is no built-in manual to start with.
   useEffect(() => { if (!manualId && labFiles[0]) { setManualId(`lab:${labFiles[0].id}`); setStartText('1'); } }, [manualId, labFiles.length]); // eslint-disable-line react-hooks/exhaustive-deps
   // Read a chosen lab file once (kept for this visit).
   useEffect(() => {
-    if (!labFile || labPages[labFile.id] !== undefined) return;
+    if (!fileKey || labPages[fileKey] !== undefined) return;
+    const key = fileKey;
     let stop = false;
     setMessage('Reading the file…');
     void (async () => {
       try {
-        const { data, error } = await supabase.storage.from(storageBucket).createSignedUrl(labFile.file_path, 600);
-        if (error || !data) throw new Error('Could not open the file. Check your internet and try again.');
-        const pages = await readLabFile(data.signedUrl, labFile.file_name);
+        let pages: FileTextPage[];
+        if (zipManual?.originalFile) pages = await readZipOfFiles(zipManual.originalFile.url);
+        else {
+          const { data, error } = await supabase.storage.from(storageBucket).createSignedUrl(labFile!.file_path, 600);
+          if (error || !data) throw new Error('Could not open the file. Check your internet and try again.');
+          pages = await readLabFile(data.signedUrl, labFile!.file_name);
+        }
         if (stop) return;
-        setLabPages(prev => ({ ...prev, [labFile.id]: pages })); setEndText(String(Math.min(20, pages.length))); setMessage('');
-      } catch (e) { if (!stop) { setLabPages(prev => ({ ...prev, [labFile.id]: 'error' })); setMessage(e instanceof Error ? e.message : 'Could not read this file.'); } }
+        setLabPages(prev => ({ ...prev, [key]: pages })); setEndText(String(Math.min(20, pages.length))); setMessage('');
+      } catch (e) { if (!stop) { setLabPages(prev => ({ ...prev, [key]: 'error' })); setMessage(e instanceof Error ? e.message : 'Could not read this file.'); } }
     })();
     return () => { stop = true; };
-  }, [labFile?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [fileKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const running = sets.data?.some(s => s.status === 'generating') ?? false;
   const rangeLimit = Math.min(maxPage, maximumSourcePages);
   const problems = view === 'bank' ? [] : [
@@ -85,22 +98,22 @@ export function ManualQuestionBank({ userId, labId = '', manuals, view, onBank, 
     countText !== '' && (count < minimumQuestions || count > maximumQuestions) && `Questions must be between ${minimumQuestions} and ${maximumQuestions}.`,
   ].filter((p): p is string => Boolean(p));
   const digits = (value: string) => value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 4);
-  const sourceReady = labFile ? Array.isArray(filePages) : eligible.some(m=>m.id===manualId);
+  const sourceReady = fileKey ? Array.isArray(filePages) : eligible.some(m=>m.id===manualId);
   const valid = problems.length === 0 && sourceReady && end <= maxPage && generationInput.safeParse({ id: requestId ?? '00000000-0000-4000-8000-000000000000', materialId: manualId, startPage: start, endPage: end, count, format, language }).success;
   const inputClass = 'mt-2 w-full rounded-md border border-input bg-card p-3 text-foreground';
   async function submit() {
-    if (!valid || (!material && !labFile)) return;
+    if (!valid || (!material && !fileKey)) return;
     setBusy(true); setMessage(labFile ? 'Generating questions from the file…' : 'Reading manual pages and generating questions…');
     let id = requestId;
     try {
       // Questions are made here in the browser; the server only checks and saves them.
-      const pages = labFile && Array.isArray(filePages) ? filePages.slice(start - 1, end) : manualPages(material!, start, end);
+      const pages = fileKey && Array.isArray(filePages) ? filePages.slice(start - 1, end) : manualPages(material!, start, end);
       if (pages.map(p => p.text).join('').trim().length < 100) throw new Error('These pages contain too little readable text. Choose another section.');
       await new Promise(r => setTimeout(r, 30)); // let the "Generating…" message show first
       const questions = createFreeQuestions(pages, count, format, language);
       // Only a set that is being saved gets an id, so a retry after a save problem never makes a duplicate.
       if (!id) { id = crypto.randomUUID(); setRequestId(id); }
-      const result = await save({ data: { id, materialId: manualId, materialTitle: (labFile?.title ?? material?.title ?? 'Practice set').slice(0, 200), startPage: start, endPage: end, count, format, language, questions } });
+      const result = await save({ data: { id, materialId: zipManual ? zipManual.id : manualId, materialTitle: (labFile?.title ?? zipManual?.title ?? material?.title ?? 'Practice set').slice(0, 200), startPage: start, endPage: end, count, format, language, questions } });
       await client.invalidateQueries({ queryKey: key });
       if (result.status === 'completed') { setMessage('Questions saved to your question bank.'); setRequestId(null); if (onTests) onTests(result.id); else onBank(); }
       else setMessage(result.error_message || 'Generation is still running. Check the question bank before starting another request.');
@@ -113,12 +126,13 @@ export function ManualQuestionBank({ userId, labId = '', manuals, view, onBank, 
     {view !== 'bank' && <form className="space-y-4" onSubmit={e => { e.preventDefault(); void submit(); }}>
       <fieldset disabled={busy || running || sets.isPending || sets.isError} className="space-y-4">
         {view === 'create-test' && <label className="block text-sm">{t('Mock Test Topic')}<select className={inputClass} value={topic} onChange={e=>{const next=e.target.value; setTopic(next); setManualId(available.find(m=>(m.sections?.length??0)>=minimumSourcePages && matchesMockTopic(m,next))?.id??''); setStart(1); setEnd(Math.min(20, available.find(m=>matchesMockTopic(m,next))?.sections?.length ?? 1)); setRequestId(null);}}>{mockTestTopics.map(item=><option key={item} value={item}>{t(item)}</option>)}</select></label>}
-        <label className="block text-sm">{t('Manual or lab file')}<select className={inputClass} value={manualId} onChange={e => { const v = e.target.value; setManualId(v); setStart(1); const f = v.startsWith('lab:') ? labPages[v.slice(4)] : undefined; setEnd(Math.min(20, Array.isArray(f) ? f.length : available.find(m=>m.id===v)?.sections?.length ?? 1)); setRequestId(null); setMessage(''); }}>
-          {eligible.length===0 && labFiles.length===0 && <option value="">{t('No qualifying manual')}</option>}
-          {eligible.length > 0 && <optgroup label="Built-in manuals">{eligible.map(m => <option key={m.id} value={m.id}>{t(m.title)}</option>)}</optgroup>}
-          {labFiles.length > 0 && <optgroup label="Your lab's files">{labFiles.map(f => <option key={f.id} value={`lab:${f.id}`}>{f.title}</option>)}</optgroup>}
+        <label className="block text-sm">{t('Manual or lab file')}<select className={inputClass} value={manualId} onChange={e => { const v = e.target.value; setManualId(v); setStart(1); const f = v.startsWith('lab:') || v.startsWith('zip:') ? labPages[keyOf(v)] : undefined; setEnd(Math.min(20, Array.isArray(f) ? f.length : available.find(m=>m.id===v)?.sections?.length ?? 1)); setRequestId(null); setMessage(''); }}>
+          {eligible.length===0 && zipManuals.length===0 && labFiles.length===0 && <option value="">{t('No qualifying manual')}</option>}
+          {eligible.length + zipManuals.length > 0 && <optgroup label="Built-in manuals">{eligible.map(m => <option key={m.id} value={m.id}>{t(m.title)}</option>)}{zipManuals.map(m => <option key={m.id} value={`zip:${m.id}`}>{t(m.title)}</option>)}</optgroup>}
+          {labFiles.length + labLinks.length > 0 && <optgroup label="Your lab's files">{labFiles.map(f => <option key={f.id} value={`lab:${f.id}`}>{f.title}</option>)}{labLinks.map(f => <option key={f.id} value="" disabled>{f.title} (link: upload the file to use it)</option>)}</optgroup>}
         </select></label>
-        {reading && <p role="status" className="text-sm text-primary">Reading {labFile?.title}… big files can take up to a minute.</p>}
+        {reading && <p role="status" className="text-sm text-primary">Reading {labFile?.title ?? zipManual?.title}… big files can take up to a minute.</p>}
+        {labLinks.length > 0 && <p className="text-xs text-muted-foreground">Greyed-out items are links (such as OneDrive). The site can't open them to make questions. To use one, upload the file itself under Manage Lab Content. If it is too big, save it as PDF or use PowerPoint's Compress Pictures first.</p>}
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
           <label className="text-sm">{t('From page / slide')}<span className="text-muted-foreground"> (1–{maxPage})</span><input type="text" inputMode="numeric" required value={startText} onChange={e => { setStartText(digits(e.target.value)); setRequestId(null); }} className={inputClass} /></label>
           <label className="text-sm">{t('To page / slide')}<span className="text-muted-foreground"> (last: {maxPage})</span><input type="text" inputMode="numeric" required value={endText} onChange={e => { setEndText(digits(e.target.value)); setRequestId(null); }} className={inputClass} /></label>
@@ -128,19 +142,19 @@ export function ManualQuestionBank({ userId, labId = '', manuals, view, onBank, 
         </div>
         <p className="text-sm text-muted-foreground">Free fill-in-the-blank practice made from real sentences in the manual · No AI or credits needed. Prompts use your selected language; the manual sentences and answers stay in the manual’s original language.</p>
         <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-          <span>{reading ? 'Reading the file…' : <>This {labFile ? 'file' : 'manual'} has <strong className="text-foreground">{maxPage}</strong> pages / slides (page 1 to page {maxPage}).</>}</span>
+          <span>{reading ? 'Reading the file…' : <>This {fileKey ? 'file' : 'manual'} has <strong className="text-foreground">{maxPage}</strong> pages / slides (page 1 to page {maxPage}).</>}</span>
           <Button type="button" variant="outline" size="sm" onClick={() => { setStart(1); setEnd(rangeLimit); setRequestId(null); }}>{maxPage > maximumSourcePages ? `First ${rangeLimit} pages` : 'Whole manual'}</Button>
           <span>For more questions, choose more pages.</span>
         </div>
         {problems.length > 0 && <ul role="alert" className="list-disc space-y-1 pl-5 text-sm text-amber-700">{problems.map(p => <li key={p}>{p}</li>)}</ul>}
-        {eligible.length === 0 && labFiles.length === 0 && <p role="alert">No {view==='create-test' ? topic : ''} manual or lab file is available yet.</p>}
+        {eligible.length === 0 && zipManuals.length === 0 && labFiles.length === 0 && <p role="alert">No {view==='create-test' ? topic : ''} manual or lab file is available yet.</p>}
         <Button disabled={!valid}><Sparkles />{busy ? t('Generating…') : requestId ? t('Check generation') : view==='create-test' ? t('Create Mock Test') : t('Generate practice questions')}</Button>
       </fieldset>
     </form>}
     <p role="status" className="text-sm text-muted-foreground">{t(message || (running ? 'Generation in progress. Your saved set will appear here when it finishes.' : ''))}</p>
     <Button variant="outline" onClick={view !== 'bank' ? onBank : () => void sets.refetch()}><BookOpen />{view !== 'bank' ? t('View question bank') : t('Refresh question bank')}</Button>
     {view === 'bank' && <>
-      <label className="block text-sm">{t('Filter by manual')}<select className={inputClass} value={filter} onChange={e => setFilter(e.target.value)}><option value="all">{t('All manuals')}</option>{available.map(m => <option key={m.id} value={m.id}>{t(m.title)}</option>)}{labFiles.map(f => <option key={f.id} value={`lab:${f.id}`}>{f.title}</option>)}</select></label>
+      <label className="block text-sm">{t('Filter by manual')}<select className={inputClass} value={filter} onChange={e => setFilter(e.target.value)}><option value="all">{t('All manuals')}</option>{available.map(m => <option key={m.id} value={m.id}>{t(m.title)}</option>)}{zipManuals.map(m => <option key={m.id} value={m.id}>{t(m.title)}</option>)}{labFiles.map(f => <option key={f.id} value={`lab:${f.id}`}>{f.title}</option>)}</select></label>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showAll} onChange={e => setShowAll(e.target.checked)} className="h-4 w-4" /><Eye size={16} />Show all answers (answer key)</label>
       <label className="block text-sm">{t('Filter by language')}<select className={inputClass} value={languageFilter} onChange={e=>setLanguageFilter(e.target.value)}><option value="all">{t('All languages')}</option>{studyLanguages.map(v=><option key={v} value={v}>{languageLabels[v]}</option>)}</select></label>
       {sets.isPending && <p role="status">{t('Loading saved questions…')}</p>}
