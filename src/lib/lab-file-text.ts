@@ -15,12 +15,19 @@ export function readableKind(fileName: string): 'pdf' | 'pptx' | 'docx' | null {
 
 /** Minimal ZIP reader (Office files are ZIP archives) using the browser's built-in decompression. */
 export async function readZip(data: ArrayBuffer, wanted: (name: string) => boolean): Promise<Map<string, string>> {
+  const dec = new TextDecoder(); const out = new Map<string, string>();
+  for (const [name, bytes] of await readZipBytes(data, wanted)) out.set(name, dec.decode(bytes));
+  return out;
+}
+
+/** The same reader, giving each wanted file's raw bytes (for PDFs and Office files inside a ZIP). */
+export async function readZipBytes(data: ArrayBuffer, wanted: (name: string) => boolean): Promise<Map<string, Uint8Array>> {
   const bytes = new Uint8Array(data); const view = new DataView(data);
   let eocd = -1;
   for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); i--) if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
   if (eocd < 0) throw new Error('This file is damaged or not a real Office file.');
   const count = view.getUint16(eocd + 10, true); let p = view.getUint32(eocd + 16, true);
-  const out = new Map<string, string>(); const dec = new TextDecoder();
+  const out = new Map<string, Uint8Array>(); const dec = new TextDecoder();
   for (let n = 0; n < count; n++) {
     if (view.getUint32(p, true) !== 0x02014b50) break;
     const method = view.getUint16(p + 10, true); const size = view.getUint32(p + 20, true);
@@ -30,10 +37,10 @@ export async function readZip(data: ArrayBuffer, wanted: (name: string) => boole
     if (!wanted(name)) continue;
     const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
     const raw = bytes.subarray(start, start + size);
-    if (method === 0) { out.set(name, dec.decode(raw)); continue; }
+    if (method === 0) { out.set(name, raw.slice()); continue; }
     if (method !== 8) continue;
     const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-    out.set(name, await new Response(stream).text());
+    out.set(name, new Uint8Array(await new Response(stream).arrayBuffer()));
   }
   return out;
 }
@@ -94,5 +101,20 @@ export async function readLabFile(url: string, fileName: string): Promise<FileTe
   const data = await res.arrayBuffer();
   const pages = kind === 'pdf' ? await pdfPages(data) : kind === 'pptx' ? await pptxPages(data) : await docxPages(data);
   if (pages.map(p => p.text).join('').trim().length < 100) throw new Error('This file has too little readable text (it may be pictures only).');
+  return pages;
+}
+
+/** A ZIP of study files (such as the printed assessments): reads every PDF, PowerPoint and Word file inside, in name order, as one run of pages. */
+export async function readZipOfFiles(url: string): Promise<FileTextPage[]> {
+  const res = await fetch(url); if (!res.ok) throw new Error('Could not download the file. Check your internet and try again.');
+  const files = await readZipBytes(await res.arrayBuffer(), n => !n.startsWith('__MACOSX/') && readableKind(n) !== null);
+  const pages: FileTextPage[] = [];
+  for (const name of [...files.keys()].sort()) {
+    const bytes = files.get(name)!; const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+    const kind = readableKind(name);
+    const part = kind === 'pdf' ? await pdfPages(buf) : kind === 'pptx' ? await pptxPages(buf) : await docxPages(buf);
+    for (const p of part) pages.push({ page: pages.length + 1, text: p.text });
+  }
+  if (pages.map(p => p.text).join('').trim().length < 100) throw new Error('The files in this ZIP have too little readable text.');
   return pages;
 }
