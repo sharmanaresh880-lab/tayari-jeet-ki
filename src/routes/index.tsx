@@ -17,7 +17,7 @@ import { AdminPanel } from '@/components/student/admin-panel';
 import { AccountGate } from '@/components/student/account-gate';
 import { MockTestCenter } from '@/components/student/mock-test-center';
 import { accessFor, canManageLab, navFor, roleLabels, type Role } from '@/lib/roles';
-import { readableKind } from '@/lib/lab-file-text';
+import { readableKind, readableLink } from '@/lib/lab-file-text';
 import { useLabContent } from '@/components/student/lab-content-manager';
 import { useHiddenManuals } from '@/components/student/lab-bookshelf';
 import { LabGate } from '@/components/student/lab-gate';
@@ -107,7 +107,7 @@ function PortalBody({ user, role, startLab }: { user: StudentUser; role: Role; s
   const manuals = useMemo(() => allManuals.filter(m => !(hiddenManuals.data ?? []).includes(m.id)), [allManuals, hiddenManuals.data]);
   // Question-bank menus also appear when staff have uploaded readable files (PDF, PowerPoint, Word) to this lab.
   const labContent = useLabContent(labId);
-  const labHasReadableFiles = (labContent.data ?? []).some(c => c.kind === 'file' && !c.hidden && readableKind(c.file_name));
+  const labHasReadableFiles = (labContent.data ?? []).some(c => !c.hidden && (c.kind === 'file' ? !!readableKind(c.file_name) : c.kind === 'link' && readableLink(c.url)));
   const [selectedBook, setSelectedBook] = useState<Book | undefined>();
   const [sourcePage, setSourcePage] = useState<number | undefined>();
   const [openTestId, setOpenTestId] = useState<string | null>(null);
