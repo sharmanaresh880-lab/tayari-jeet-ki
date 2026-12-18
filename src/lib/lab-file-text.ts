@@ -59,14 +59,23 @@ export function slideText(lines: string[]): string {
 }
 
 export async function pptxPages(data: ArrayBuffer): Promise<FileTextPage[]> {
-  const files = await readZip(data, n => /^ppt\/slides\/slide\d+\.xml$/.test(n));
-  return [...files.entries()].map(([name, xml]) => ({ n: Number(name.match(/slide(\d+)\.xml$/)![1]), xml }))
+  return slidePages(await readZip(data, n => /^ppt\/slides\/slide\d+\.xml$/.test(n)));
+}
+
+/** Slides' XML (by part name) to one page per slide, in slide order. */
+export function slidePages(files: Map<string, string>): FileTextPage[] {
+  return [...files.entries()].map(([name, xml]) => ({ n: Number(name.match(/slide(\d+)\.xml$/)?.[1] ?? 0), xml }))
     .sort((a, b) => a.n - b.n).map((s, i) => ({ page: i + 1, text: slideText(xmlParagraphs(s.xml, 'a')) }));
 }
 
 export async function docxPages(data: ArrayBuffer, pageChars = 2500): Promise<FileTextPage[]> {
   const files = await readZip(data, n => n === 'word/document.xml');
   const xml = files.get('word/document.xml'); if (!xml) throw new Error('This Word file has no readable text.');
+  return wordPages(xml, pageChars);
+}
+
+/** A Word document's XML split into pages of about pageChars characters. */
+export function wordPages(xml: string, pageChars = 2500): FileTextPage[] {
   const pages: FileTextPage[] = []; let current = '';
   for (const para of xmlParagraphs(xml, 'w')) {
     if (current && current.length + para.length > pageChars) { pages.push({ page: pages.length + 1, text: current }); current = ''; }
@@ -116,5 +125,25 @@ export async function readZipOfFiles(url: string): Promise<FileTextPage[]> {
     for (const p of part) pages.push({ page: pages.length + 1, text: p.text });
   }
   if (pages.map(p => p.text).join('').trim().length < 100) throw new Error('The files in this ZIP have too little readable text.');
+  return pages;
+}
+
+/** OneDrive / SharePoint links can be read (only their slide text is fetched, through the site's server). */
+export function readableLink(url: string | null | undefined): boolean {
+  try { const h = new URL(url ?? '').hostname; return h.endsWith('.sharepoint.com') || h === '1drv.ms' || h === 'onedrive.live.com'; } catch { return false; }
+}
+
+/** Turns the compressed text parts the server fetched from a linked file into pages. */
+export async function linkedFilePages(entries: { name: string; method: number; data: string }[]): Promise<FileTextPage[]> {
+  const files = new Map<string, string>();
+  for (const e of entries) {
+    const raw = Uint8Array.from(atob(e.data), c => c.charCodeAt(0));
+    if (e.method === 0) { files.set(e.name, new TextDecoder().decode(raw)); continue; }
+    const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    files.set(e.name, await new Response(stream).text());
+  }
+  const doc = files.get('word/document.xml');
+  const pages = doc ? wordPages(doc) : slidePages(files);
+  if (pages.map(p => p.text).join('').trim().length < 100) throw new Error('This linked file has too little readable text (it may be pictures only).');
   return pages;
 }

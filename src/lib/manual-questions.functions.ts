@@ -14,7 +14,7 @@ export const saveQuestionSet = createServerFn({ method: 'POST' })
     let title = data.materialTitle;
     if (data.materialId.startsWith('lab:')) {
       const { data: file, error } = await context.supabase.from('lab_content').select('id, title, kind').eq('id', data.materialId.slice(4)).maybeSingle();
-      if (error || !file || file.kind !== 'file') throw new Error('This file is not available to you.');
+      if (error || !file || (file.kind !== 'file' && file.kind !== 'link')) throw new Error('This file is not available to you.');
       title = file.title.slice(0, 200);
     }
     const { data: existing, error: readError } = await context.supabase.from('manual_question_sets').select().eq('id', data.id).maybeSingle();
