@@ -7,7 +7,8 @@ import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
 import { saveQuestionSet } from '@/lib/manual-questions.functions';
 import { createFreeQuestions } from '@/lib/free-practice';
-import { readLabFile, readZipOfFiles, readableKind, type FileTextPage } from '@/lib/lab-file-text';
+import { linkedFilePages, readLabFile, readZipOfFiles, readableKind, readableLink, type FileTextPage } from '@/lib/lab-file-text';
+import { readLinkedFile } from '@/lib/link-file.functions';
 import { storageBucket } from '@/lib/lab-content';
 import { useLabContent } from './lab-content-manager';
 import { deleteQuestionSet, removeSetQuestion, renameQuestionSet } from '@/lib/question-sets.functions';
@@ -28,9 +29,10 @@ export function ManualQuestionBank({ userId, labId = '', manuals, view, onBank, 
   const eligible = available.filter(m => (m.sections?.length ?? 0) >= minimumSourcePages && (view !== 'create-test' || matchesMockTopic(m,topic)));
   // Files staff uploaded to this lab (PDF, PowerPoint, Word) can be used too; their text is read in the browser.
   const labContent = useLabContent(labId);
-  const labFiles = (labContent.data ?? []).filter(c => c.kind === 'file' && !c.hidden && readableKind(c.file_name));
-  // Links (for example OneDrive) can't be read by the site; they are listed, greyed out, so nothing silently goes missing.
-  const labLinks = (labContent.data ?? []).filter(c => c.kind === 'link' && !c.hidden);
+  // Uploaded PDF / PowerPoint / Word files, and OneDrive / SharePoint links (their slide text is fetched through the server).
+  const labFiles = (labContent.data ?? []).filter(c => !c.hidden && (c.kind === 'file' ? !!readableKind(c.file_name) : c.kind === 'link' && readableLink(c.url)));
+  // Other links (for example YouTube) can't be read; they are listed, greyed out, so nothing silently goes missing.
+  const labLinks = (labContent.data ?? []).filter(c => c.kind === 'link' && !c.hidden && !readableLink(c.url));
   // Built-in ZIPs of study files (the printed assessments) are read in the browser, like lab files.
   const zipManuals = manuals.filter(m => m.type === 'ZIP' && m.originalFile && (view !== 'create-test' || matchesMockTopic(m, topic)));
   const [labPages, setLabPages] = useState<Record<string, FileTextPage[] | 'error'>>({});
@@ -52,7 +54,7 @@ export function ManualQuestionBank({ userId, labId = '', manuals, view, onBank, 
   const [filter, setFilter] = useState('all');
   const [languageFilter,setLanguageFilter] = useState('all');
   const [showAll, setShowAll] = useState(false);
-  const client = useQueryClient(); const save = useServerFn(saveQuestionSet);
+  const client = useQueryClient(); const save = useServerFn(saveQuestionSet); const readLink = useServerFn(readLinkedFile);
   const key = ['student-records', userId, 'manual-questions'];
   const sets = useQuery({ queryKey: key, queryFn: async ({ signal }) => {
     const { data, error } = await supabase.from('manual_question_sets').select().eq('user_id', userId).order('created_at', { ascending: false }).limit(100).abortSignal(signal);
@@ -74,6 +76,7 @@ export function ManualQuestionBank({ userId, labId = '', manuals, view, onBank, 
       try {
         let pages: FileTextPage[];
         if (zipManual?.originalFile) pages = await readZipOfFiles(zipManual.originalFile.url);
+        else if (labFile?.kind === 'link') pages = await linkedFilePages((await readLink({ data: { contentId: labFile.id } })).entries);
         else {
           const { data, error } = await supabase.storage.from(storageBucket).createSignedUrl(labFile!.file_path, 600);
           if (error || !data) throw new Error('Could not open the file. Check your internet and try again.');
@@ -132,7 +135,7 @@ export function ManualQuestionBank({ userId, labId = '', manuals, view, onBank, 
           {labFiles.length + labLinks.length > 0 && <optgroup label="Your lab's files">{labFiles.map(f => <option key={f.id} value={`lab:${f.id}`}>{f.title}</option>)}{labLinks.map(f => <option key={f.id} value="" disabled>{f.title} (link: upload the file to use it)</option>)}</optgroup>}
         </select></label>
         {reading && <p role="status" className="text-sm text-primary">Reading {labFile?.title ?? zipManual?.title}… big files can take up to a minute.</p>}
-        {labLinks.length > 0 && <p className="text-xs text-muted-foreground">Greyed-out items are links (such as OneDrive). The site can't open them to make questions. To use one, upload the file itself under Manage Lab Content. If it is too big, save it as PDF or use PowerPoint's Compress Pictures first.</p>}
+        {labLinks.length > 0 && <p className="text-xs text-muted-foreground">Greyed-out items are links the site can't read (such as YouTube). OneDrive / SharePoint links to PowerPoint or Word files can be used.</p>}
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
           <label className="text-sm">{t('From page / slide')}<span className="text-muted-foreground"> (1–{maxPage})</span><input type="text" inputMode="numeric" required value={startText} onChange={e => { setStartText(digits(e.target.value)); setRequestId(null); }} className={inputClass} /></label>
           <label className="text-sm">{t('To page / slide')}<span className="text-muted-foreground"> (last: {maxPage})</span><input type="text" inputMode="numeric" required value={endText} onChange={e => { setEndText(digits(e.target.value)); setRequestId(null); }} className={inputClass} /></label>
