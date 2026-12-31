@@ -32,7 +32,7 @@ test('reads only the slide text of a big linked PowerPoint, through redirects, c
     let from: number, to: number;
     if (m[1]!.startsWith('-')) { from = file.length + Number(m[1]); to = file.length - 1; } else { from = Number(m[1]); to = m[2] ? Math.min(Number(m[2]), file.length - 1) : file.length - 1; }
     const body = file.subarray(from, to + 1); bytesSent += body.length;
-    return new Response(body, { status: 206, headers: { 'content-range': `bytes ${from}-${to}/${file.length}` } });
+    return new Response(new Uint8Array(body), { status: 206, headers: { 'content-range': `bytes ${from}-${to}/${file.length}` } });
   }) as typeof fetch;
   const parts = await fetchLinkedTextParts('https://x.sharepoint.com/:p:/g/personal/u/abc123', fakeFetch);
   assert.equal(parts.length, 12);
