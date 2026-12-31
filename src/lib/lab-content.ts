@@ -50,7 +50,7 @@ export function formatBytes(bytes: number) {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-export type Preview = 'pdf' | 'office' | 'image' | 'video' | 'audio' | 'text' | 'download';
+export type Preview = 'pdf' | 'office' | 'image' | 'video' | 'audio' | 'text' | 'zip' | 'download';
 /** How a file opens in the portal; anything else is downloaded. */
 export function previewKind(fileName: string, mime = ''): Preview {
   const ext = fileName.toLowerCase().split('.').pop() ?? '';
@@ -60,6 +60,7 @@ export function previewKind(fileName: string, mime = ''): Preview {
   if (['mp4', 'webm'].includes(ext) || mime.startsWith('video/')) return 'video';
   if (['mp3', 'wav', 'ogg'].includes(ext) || mime.startsWith('audio/')) return 'audio';
   if (['txt', 'csv'].includes(ext)) return 'text';
+  if (ext === 'zip') return 'zip'; // opened in the portal: the files inside are listed and viewed one by one
   return 'download';
 }
 

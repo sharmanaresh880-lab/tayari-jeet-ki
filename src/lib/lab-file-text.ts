@@ -104,6 +104,7 @@ export async function pdfPages(data: ArrayBuffer): Promise<FileTextPage[]> {
 
 /** Downloads (via a short signed link) and reads a lab file. */
 export async function readLabFile(url: string, fileName: string): Promise<FileTextPage[]> {
+  if (fileName.toLowerCase().endsWith('.zip')) return readZipOfFiles(url);
   const kind = readableKind(fileName);
   if (!kind) throw new Error('Only PDF, PowerPoint (.pptx) and Word (.docx) files can be used for questions.');
   const res = await fetch(url); if (!res.ok) throw new Error('Could not download the file. Check your internet and try again.');

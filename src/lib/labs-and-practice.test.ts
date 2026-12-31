@@ -141,7 +141,7 @@ test('staff uploads: size limit, safe storage paths, readable titles and preview
   assert.equal(previewKind('slides.pptx'), 'office');
   assert.equal(previewKind('notes.DOCX'), 'office');
   assert.equal(previewKind('marks.xlsx'), 'office');
-  assert.equal(previewKind('bundle.zip'), 'download');
+  assert.equal(previewKind('bundle.zip'), 'zip');
 });
 
 test('notes need text and links need a full web address', () => {
