@@ -107,7 +107,7 @@ function PortalBody({ user, role, startLab }: { user: StudentUser; role: Role; s
   const manuals = useMemo(() => allManuals.filter(m => !(hiddenManuals.data ?? []).includes(m.id)), [allManuals, hiddenManuals.data]);
   // Question-bank menus also appear when staff have uploaded readable files (PDF, PowerPoint, Word) to this lab.
   const labContent = useLabContent(labId);
-  const labHasReadableFiles = (labContent.data ?? []).some(c => !c.hidden && (c.kind === 'file' ? !!readableKind(c.file_name) : c.kind === 'link' && readableLink(c.url)));
+  const labHasReadableFiles = (labContent.data ?? []).some(c => !c.hidden && (c.kind === 'file' ? (!!readableKind(c.file_name) || c.file_name.toLowerCase().endsWith('.zip')) : c.kind === 'link' && readableLink(c.url)));
   const [selectedBook, setSelectedBook] = useState<Book | undefined>();
   const [sourcePage, setSourcePage] = useState<number | undefined>();
   const [openTestId, setOpenTestId] = useState<string | null>(null);
