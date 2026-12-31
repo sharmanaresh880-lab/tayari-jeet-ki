@@ -30,7 +30,7 @@ export function ManualQuestionBank({ userId, labId = '', manuals, view, onBank, 
   // Files staff uploaded to this lab (PDF, PowerPoint, Word) can be used too; their text is read in the browser.
   const labContent = useLabContent(labId);
   // Uploaded PDF / PowerPoint / Word files, and OneDrive / SharePoint links (their slide text is fetched through the server).
-  const labFiles = (labContent.data ?? []).filter(c => !c.hidden && (c.kind === 'file' ? !!readableKind(c.file_name) : c.kind === 'link' && readableLink(c.url)));
+  const labFiles = (labContent.data ?? []).filter(c => !c.hidden && (c.kind === 'file' ? (!!readableKind(c.file_name) || c.file_name.toLowerCase().endsWith('.zip')) : c.kind === 'link' && readableLink(c.url)));
   // Other links (for example YouTube) can't be read; they are listed, greyed out, so nothing silently goes missing.
   const labLinks = (labContent.data ?? []).filter(c => c.kind === 'link' && !c.hidden && !readableLink(c.url));
   // Built-in ZIPs of study files (the printed assessments) are read in the browser, like lab files.

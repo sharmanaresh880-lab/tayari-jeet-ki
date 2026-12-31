@@ -6,7 +6,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { fileLabel, formatBytes, previewKind, storageBucket } from '@/lib/lab-content';
 import type { StudyMaterial } from '@/lib/study-materials';
 import { useLabContent, type ContentRow } from './lab-content-manager';
-import { ImageViewer, OfficeViewer, PdfViewer, VideoViewer } from './file-viewer';
+import { ImageViewer, OfficeViewer, PdfViewer, VideoViewer, ZipViewer } from './file-viewer';
 import { usePortalLanguage } from './portal-language';
 import { LabProgress, labProgressId, markOpened } from './lab-progress';
 import type { Database } from '@/integrations/supabase/types';
@@ -121,6 +121,7 @@ function OpenItem({ item, canDownload }: { item: ContentRow; canDownload: boolea
       {url && kind === 'office' && <OfficeViewer url={url} title={item.title} />}
       {url && kind === 'image' && <ImageViewer url={url} title={item.title} />}
       {url && kind === 'video' && <VideoViewer url={url} />}
+      {url && kind === 'zip' && <ZipViewer url={url} title={item.title} />}
       {url && kind === 'audio' && <audio src={url} controls controlsList="nodownload" onContextMenu={e => e.preventDefault()} className="w-full" />}
       {url && kind === 'text' && <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-md border border-border p-3 text-sm">{text ?? 'Loading…'}</pre>}
       {url && kind === 'download' && <p className="text-muted-foreground">{fileLabel(item.file_name)} files can't be shown in the portal.{canDownload ? ' Download it to check it, or upload it as PDF or slides so students can read it.' : ' Ask your trainer to share it as a PDF or slides.'}</p>}

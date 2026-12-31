@@ -126,3 +126,103 @@ export function ImageViewer({ url, title }: { url: string; title: string }) {
 export function VideoViewer({ url }: { url: string }) {
   return <video src={url} controls controlsList="nodownload noremoteplayback" disablePictureInPicture onContextMenu={block} className="max-h-[72vh] w-full rounded-md bg-black" />;
 }
+
+/**
+ * A ZIP from the lab: lists the files inside and opens each one in the matching view-only reader.
+ * PDFs, pictures, videos, audio and text open as they are; PowerPoint and Word files show their
+ * slide / page text (the Office viewer needs a file with its own web address, which a file inside a ZIP lacks).
+ */
+export function ZipViewer({ url, title }: { url: string; title: string }) {
+  type Item = { name: string; size: number; kind: string };
+  const [items, setItems] = useState<Item[] | null>(null);
+  const [error, setError] = useState('');
+  const files = useRef<Map<string, Uint8Array>>(new Map());
+  const [openName, setOpenName] = useState<string | null>(null);
+  const [view, setView] = useState<{ url?: string; pages?: { page: number; text: string }[]; text?: string; error?: string } | null>(null);
+  const [page, setPage] = useState(0);
+
+  useEffect(() => {
+    let stop = false;
+    void (async () => {
+      try {
+        const { readZipBytes } = await import('@/lib/lab-file-text');
+        const res = await fetch(url); if (!res.ok) throw new Error('download');
+        const map = await readZipBytes(await res.arrayBuffer(), n => !n.endsWith('/') && !n.startsWith('__MACOSX/') && !n.split('/').pop()!.startsWith('.'));
+        if (stop) return;
+        files.current = map;
+        setItems([...map.entries()].map(([name, b]) => ({ name, size: b.byteLength, kind: zipEntryKind(name) })).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })));
+      } catch { if (!stop) setError('Could not open this ZIP. Check your internet and try again.'); }
+    })();
+    return () => { stop = true; };
+  }, [url]);
+
+  useEffect(() => () => { if (view?.url) URL.revokeObjectURL(view.url); }, [view]);
+
+  async function open(item: Item) {
+    setOpenName(item.name); setPage(0); setView(null);
+    const bytes = files.current.get(item.name)!;
+    const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+    try {
+      if (item.kind === 'slides' || item.kind === 'word') {
+        const { pptxPages, docxPages } = await import('@/lib/lab-file-text');
+        const pages = item.kind === 'slides' ? await pptxPages(buf) : await docxPages(buf);
+        setView(pages.length ? { pages } : { error: 'This file has no readable text.' });
+      } else if (item.kind === 'text') setView({ text: new TextDecoder().decode(bytes).slice(0, 200000) });
+      else if (['pdf', 'image', 'video', 'audio'].includes(item.kind)) setView({ url: URL.createObjectURL(new Blob([buf], { type: zipMime(item.name) })) });
+      else setView({ error: 'This kind of file can’t be shown in the portal.' });
+    } catch { setView({ error: 'Could not open this file. It may be damaged, or an older format (.ppt / .doc).' }); }
+  }
+
+  if (error) return <p role="alert" className="text-destructive">{error}</p>;
+  if (!items) return <p role="status">Opening the ZIP…</p>;
+  const current = items.find(i => i.name === openName);
+  if (current) return <div className="space-y-3">
+    <div className="flex flex-wrap items-center gap-2">
+      <Button size="sm" variant="outline" onClick={() => { setOpenName(null); setView(null); }}><ChevronLeft />All files in {title}</Button>
+      <span className="break-all text-sm font-medium">{current.name}</span>
+    </div>
+    {!view && <p role="status">Opening…</p>}
+    {view?.error && <p className="text-muted-foreground">{view.error}</p>}
+    {view?.url && current.kind === 'pdf' && <PdfViewer url={view.url} title={current.name} />}
+    {view?.url && current.kind === 'image' && <ImageViewer url={view.url} title={current.name} />}
+    {view?.url && current.kind === 'video' && <VideoViewer url={view.url} />}
+    {view?.url && current.kind === 'audio' && <audio src={view.url} controls controlsList="nodownload" onContextMenu={block} className="w-full" />}
+    {view?.text !== undefined && <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-md border border-border p-3 text-sm">{view.text}</pre>}
+    {view?.pages && <div className="space-y-3">
+      <p className="text-xs text-muted-foreground">Text of the {current.kind === 'slides' ? 'slides' : 'pages'} (pictures inside a ZIP can't be shown).</p>
+      <article className="min-h-48 whitespace-pre-wrap break-words rounded-md border border-border bg-card p-4 text-[15px] leading-relaxed" onContextMenu={block}>{view.pages[page]?.text || '(No text on this one.)'}</article>
+      <div className="flex items-center justify-center gap-2">
+        <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(p => p - 1)}><ChevronLeft />Back</Button>
+        <span className="text-sm">{current.kind === 'slides' ? 'Slide' : 'Page'} {page + 1} / {view.pages.length}</span>
+        <Button size="sm" variant="outline" disabled={page >= view.pages.length - 1} onClick={() => setPage(p => p + 1)}>Next<ChevronRight /></Button>
+      </div>
+    </div>}
+  </div>;
+  return <div className="space-y-2">
+    <p className="text-sm text-muted-foreground">{items.length} file{items.length === 1 ? '' : 's'} in this ZIP. Click one to open it.</p>
+    {items.length === 0 && <p className="text-muted-foreground">This ZIP is empty.</p>}
+    <ul className="divide-y divide-border rounded-lg border border-border">
+      {items.map(i => <li key={i.name}><button type="button" onClick={() => void open(i)} className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left hover:bg-accent">
+        <span className="min-w-0 break-all text-sm font-medium">{i.name}</span>
+        <span className="shrink-0 text-xs text-muted-foreground">{zipKindLabel[i.kind] ?? 'File'} · {(i.size / 1024 / 1024).toFixed(1)} MB</span>
+      </button></li>)}
+    </ul>
+  </div>;
+}
+
+const zipKindLabel: Record<string, string> = { pdf: 'PDF', slides: 'Slides (text)', word: 'Word (text)', image: 'Image', video: 'Video', audio: 'Audio', text: 'Text', other: 'Can’t be shown' };
+export function zipEntryKind(name: string): string {
+  const ext = name.toLowerCase().split('.').pop() ?? '';
+  if (ext === 'pdf') return 'pdf';
+  if (ext === 'pptx') return 'slides';
+  if (ext === 'docx') return 'word';
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(ext)) return 'image';
+  if (['mp4', 'webm'].includes(ext)) return 'video';
+  if (['mp3', 'wav', 'ogg'].includes(ext)) return 'audio';
+  if (['txt', 'csv'].includes(ext)) return 'text';
+  return 'other';
+}
+function zipMime(name: string) {
+  const ext = name.toLowerCase().split('.').pop() ?? '';
+  return ({ pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', mp4: 'video/mp4', webm: 'video/webm', mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg' } as Record<string, string>)[ext] ?? 'application/octet-stream';
+}
