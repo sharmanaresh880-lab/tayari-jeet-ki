@@ -1,5 +1,7 @@
 import { usePortalLanguage } from '@/components/student/portal-language';
+import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
+import { supabase } from '@/integrations/supabase/client';
 import type { Database } from '@/integrations/supabase/types';
 import type { StudyMaterial } from '@/lib/study-materials';
 type MaterialRecord = Database['public']['Tables']['student_materials']['Row'];
@@ -8,14 +10,30 @@ type Attempt = Database['public']['Tables']['quiz_attempts']['Row'];
 const percent = (a: Attempt) => Math.round((a.score / a.total) * 100);
 const scoreChip = (p: number) => (p >= 70 ? 'bg-emerald-100 text-emerald-800' : p >= 40 ? 'bg-amber-100 text-amber-800' : 'bg-red-100 text-red-800');
 
-export function StudentDashboard({ materials, attempts, books, onRead }: { materials: MaterialRecord[]; attempts: Attempt[]; books: StudyMaterial[]; onRead: (book: StudyMaterial) => void }) {
+/**
+ * `books` is every built-in manual (progress from any lab counts); `readable` are the ones the current lab
+ * shows, which can be reopened. Staff files, notes and links are saved as "lab:<id>" and looked up here.
+ */
+export function StudentDashboard({ materials, attempts, books, readable = books, onRead, onOpenLab }: { materials: MaterialRecord[]; attempts: Attempt[]; books: StudyMaterial[]; readable?: StudyMaterial[]; onRead: (book: StudyMaterial) => void; onOpenLab?: (contentId: string) => void }) {
   const {t} = usePortalLanguage();
-  materials = materials.filter(record => books.some(book => book.id === record.material_id));
+  const labIds = materials.filter(r => r.material_id.startsWith('lab:')).map(r => r.material_id.slice(4));
+  const labItems = useQuery({
+    queryKey: ['student-records', 'dashboard-lab-items', [...labIds].sort().join(',')],
+    enabled: labIds.length > 0,
+    queryFn: async ({ signal }) => {
+      const { data, error } = await supabase.from('lab_content').select('id, title, kind').in('id', labIds.slice(0, 300)).abortSignal(signal);
+      if (error) throw new Error('Unable to load your study progress.');
+      return data;
+    },
+  });
+  const labItem = (record: MaterialRecord) => record.material_id.startsWith('lab:') ? labItems.data?.find(c => c.id === record.material_id.slice(4)) : undefined;
+  // Count progress on built-in manuals and on staff material that still exists (deleted items drop out).
+  materials = materials.filter(record => books.some(book => book.id === record.material_id) || !!labItem(record));
   const best = attempts.length ? Math.max(...attempts.map(percent)) : 0;
   const tiles: [string, string | number, boolean][] = [
     ['Materials started', materials.length, false],
     ['Completed', materials.filter(m => m.completed).length, false],
-    ['Saved notes', materials.filter(m => m.note.trim()).length, false],
+    ['Saved notes', materials.filter(m => (m.note ?? '').trim()).length, false],
     ['Best quiz score', `${best}%`, true],
   ];
   return <section className="space-y-5 text-foreground" aria-label={t('My Dashboard')}>
@@ -44,15 +62,24 @@ export function StudentDashboard({ materials, attempts, books, onRead }: { mater
       <section className="space-y-4 rounded-xl border border-border bg-card p-5">
         <h2 className="text-base font-semibold">{t('Continue studying')}</h2>
         {!materials.length && <p className="text-sm text-muted-foreground">{t('No saved study progress yet.')}</p>}
-        {materials.map(record => { const book = books.find(b => b.id === record.material_id); if (!book) return null;
+        {materials.map(record => { const item = labItem(record);
+          if (item) return <div key={record.material_id} className="space-y-1.5">
+            <p className="break-words text-sm font-semibold">{item.title}</p>
+            <div className="h-1.5 rounded-full bg-muted" role="progressbar" aria-label={`${item.title} progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={record.completed ? 100 : 30}><div className="h-1.5 rounded-full bg-primary" style={{ width: record.completed ? '100%' : '30%' }} /></div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+              <span>{record.completed ? t('Completed') : t('Started')}{(record.note ?? '').trim() ? ' · Note saved' : ''} · {new Date(record.updated_at).toLocaleDateString()}</span>
+              {onOpenLab && <Button variant="link" size="sm" className="h-auto p-0" onClick={() => onOpenLab(item.id)}>{item.kind === 'link' ? t('Open in Study Material') : t('Open again')}</Button>}
+            </div>
+          </div>;
+          const book = books.find(b => b.id === record.material_id); if (!book) return null;
           const total = book.sections?.length || book.pages || 1; const page = record.page_index + 1;
           const done = record.completed ? 100 : Math.min(100, Math.round((page / total) * 100));
           return <div key={record.material_id} className="space-y-1.5">
             <p className="break-words text-sm font-semibold">{t(book.title)}</p>
             <div className="h-1.5 rounded-full bg-muted" role="progressbar" aria-label={`${book.title} progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={done}><div className="h-1.5 rounded-full bg-primary" style={{ width: `${done}%` }} /></div>
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-              <span>{record.completed ? t('Completed') : `${t(book.type === 'PPTX' ? 'Slide' : 'Page')} ${page} / ${total}`}{record.note.trim() ? ' · Note saved' : ''}</span>
-              <Button variant="link" size="sm" className="h-auto p-0" onClick={() => onRead(book)}>{t('Continue reading')}</Button>
+              <span>{record.completed ? t('Completed') : `${t(book.type === 'PPTX' ? 'Slide' : 'Page')} ${page} / ${total}`}{(record.note ?? '').trim() ? ' · Note saved' : ''}</span>
+              {readable.some(b => b.id === book.id) ? <Button variant="link" size="sm" className="h-auto p-0" onClick={() => onRead(book)}>{t('Continue reading')}</Button> : <span className="text-xs">{t('Another lab')}</span>}
             </div>
           </div>; })}
       </section>

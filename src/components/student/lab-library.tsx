@@ -8,15 +8,23 @@ import type { StudyMaterial } from '@/lib/study-materials';
 import { useLabContent, type ContentRow } from './lab-content-manager';
 import { ImageViewer, OfficeViewer, PdfViewer, VideoViewer } from './file-viewer';
 import { usePortalLanguage } from './portal-language';
+import { LabProgress, labProgressId, markOpened } from './lab-progress';
+import type { Database } from '@/integrations/supabase/types';
+
+type MaterialRecord = Database['public']['Tables']['student_materials']['Row'];
+type Progress = { userId: string; records: MaterialRecord[]; refresh: () => Promise<void> };
 
 /** Students: everything their lab's staff added, plus the built-in manuals that belong to the lab. */
-export function LabLibrary({ labId, labName, manuals, onReadManual, onManage, canDownload = false }: { labId: string; labName: string; manuals: StudyMaterial[]; onReadManual: (m: StudyMaterial) => void; onManage?: () => void; canDownload?: boolean }) {
+export function LabLibrary({ labId, labName, manuals, onReadManual, onManage, canDownload = false, progress, openId, onOpened }: { labId: string; labName: string; manuals: StudyMaterial[]; onReadManual: (m: StudyMaterial) => void; onManage?: () => void; canDownload?: boolean; progress?: Progress; openId?: string | null; onOpened?: () => void }) {
   const { t } = usePortalLanguage();
   const content = useLabContent(labId);
   const [search, setSearch] = useState('');
   const [topic, setTopic] = useState('');
   const [open, setOpen] = useState<ContentRow | null>(null);
   const items = (content.data ?? []).filter(c => !c.hidden);
+  const recordFor = (id: string) => progress?.records.find(r => r.material_id === labProgressId(id));
+  // Opened from the dashboard's "Continue studying".
+  useEffect(() => { if (!openId || !content.data) return; const item = items.find(c => c.id === openId); if (item && item.kind !== 'link') setOpen(item); onOpened?.(); }, [openId, content.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const topics = useMemo(() => [...new Set(items.map(c => c.topic).filter(Boolean))].sort(), [items]);
   const needle = search.trim().toLowerCase();
   const shown = items.filter(c => (!topic || c.topic === topic) && (!needle || [c.title, c.topic, c.description].some(v => v.toLowerCase().includes(needle))));
@@ -52,13 +60,14 @@ export function LabLibrary({ labId, labName, manuals, onReadManual, onManage, ca
       <h2 className="text-base font-semibold text-muted-foreground">{name}</h2>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {list.map(item => { const Icon = item.kind === 'file' ? FileText : item.kind === 'note' ? StickyNote : Link2; return (
-          <button key={item.id} type="button" onClick={() => item.kind === 'link' ? window.open(item.url, '_blank', 'noopener,noreferrer') : setOpen(item)}
+          <button key={item.id} type="button" onClick={() => { if (item.kind === 'link') { window.open(item.url, '_blank', 'noopener,noreferrer'); if (progress) void markOpened(progress.userId, item.id, recordFor(item.id), progress.refresh); } else setOpen(item); }}
             className="flex items-start gap-3 rounded-xl border border-border bg-card p-4 text-left transition-colors hover:border-primary hover:bg-accent">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-accent text-primary"><Icon size={20} /></span>
             <span className="min-w-0">
               <span className="block break-words font-semibold">{item.title}</span>
               <span className="block text-xs text-muted-foreground">{item.kind === 'file' ? `${fileLabel(item.file_name)} · ${formatBytes(item.file_size)}` : item.kind === 'note' ? 'Note' : 'Opens in a new tab'} · {new Date(item.created_at).toLocaleDateString()}</span>
               {item.description && <span className="mt-1 line-clamp-2 block text-sm text-muted-foreground">{item.description}</span>}
+              {recordFor(item.id) && <span className="mt-1 block text-xs font-medium text-primary">{recordFor(item.id)!.completed ? '✓ Completed' : 'Started'}</span>}
             </span>
           </button>); })}
       </div>
@@ -75,7 +84,7 @@ export function LabLibrary({ labId, labName, manuals, onReadManual, onManage, ca
     </div>}
 
     <Dialog open={open !== null} onOpenChange={o => { if (!o) setOpen(null); }}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-4xl">{open && <OpenItem item={open} canDownload={canDownload} />}</DialogContent>
+      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-4xl">{open && <OpenItem item={open} canDownload={canDownload} />}{open && progress && <div className="mt-4"><LabProgress key={open.id} userId={progress.userId} contentId={open.id} record={recordFor(open.id)} refresh={progress.refresh} /></div>}</DialogContent>
     </Dialog>
   </section>;
 }
