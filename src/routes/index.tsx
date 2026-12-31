@@ -111,6 +111,7 @@ function PortalBody({ user, role, startLab }: { user: StudentUser; role: Role; s
   const [selectedBook, setSelectedBook] = useState<Book | undefined>();
   const [sourcePage, setSourcePage] = useState<number | undefined>();
   const [openTestId, setOpenTestId] = useState<string | null>(null);
+  const [openLabItem, setOpenLabItem] = useState<string | null>(null);
   const openTests = (setId: string | null = null) => { setOpenTestId(setId); setActive('Appear Mock Test'); };
   const book = selectedBook && manuals.some(m => m.id === selectedBook.id) ? selectedBook : manuals[0];
 
@@ -172,7 +173,7 @@ function PortalBody({ user, role, startLab }: { user: StudentUser; role: Role; s
           {!lab && labs.isSuccess && <p role="alert">Your lab could not be found. It may have been renamed or removed. Contact the admin.</p>}
           {role === 'admin' && lab && !canManage && <p className="flex items-start gap-2 rounded-md border border-amber-400 bg-amber-50 p-3 text-sm text-amber-900"><Lock size={16} className="mt-0.5 shrink-0" /><span><strong>View only.</strong> You are looking at {labName}. Only {labName} staff can add or delete its material. You manage {ownLabName ? <strong>{ownLabName}</strong> : 'your own lab'}{ownLabName ? '' : ' (choose it in the Admin Panel)'}.</span></p>}
 
-          {lab && active === "Study Material" && <LabLibrary key={labId} labId={labId} labName={labName} manuals={manuals} onReadManual={m => readBook(m)} canDownload={role !== 'student'} {...(canManage ? { onManage: () => go('Manage Lab Content') } : {})} />}
+          {lab && active === "Study Material" && <LabLibrary key={labId} labId={labId} labName={labName} manuals={manuals} onReadManual={m => readBook(m)} canDownload={role !== 'student'} progress={{ userId: user.id, records: materials, refresh: records.refresh }} openId={openLabItem} onOpened={() => setOpenLabItem(null)} {...(canManage ? { onManage: () => go('Manage Lab Content') } : {})} />}
 
           {lab && active === "Practice Test" && <PracticeGenerator key={labId} userId={user.id} labId={labId} labName={labName} refresh={records.refresh} />}
 
@@ -241,7 +242,7 @@ function PortalBody({ user, role, startLab }: { user: StudentUser; role: Role; s
               <div><h1 className="text-2xl font-bold tracking-tight">{t('Welcome back')}, {displayName}</h1><p className="mt-1 text-muted-foreground">{labName ? <>{labName} · </> : null}{t('Read your study material, then test yourself with a practice test.')}</p></div>
               <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => go('Study Material')}>{t('Study Material')}</Button><Button onClick={() => go('Practice Test')}>{t('Practice Test')}</Button>{canManage && <Button variant="outline" onClick={() => go('Manage Lab Content')}>{t('Manage Lab Content')}</Button>}</div>
             </section>
-            <StudentDashboard materials={materials} attempts={attempts} books={manuals} onRead={readBook} />
+            <StudentDashboard materials={materials} attempts={attempts} books={roboticsMaterials} readable={manuals} onRead={readBook} onOpenLab={id => { setOpenLabItem(id); setActive('Study Material'); }} />
             <StudentProfile userId={user.id} role={role} initialName={profile?.display_name ?? ''} initialId={profile?.student_id ?? ''} refresh={records.refresh} />
           </>}
 
